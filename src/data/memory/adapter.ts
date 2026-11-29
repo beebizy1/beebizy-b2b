@@ -1,3 +1,4 @@
+import { memoryCompetitions } from "./competitions";
 /**
  * In-memory implementation of `DataAdapter`.
  *
@@ -2999,6 +3000,7 @@ const registrationGuestDrafts = new Map<string, RegistrationGuestDraft>();
 
 export const memoryAdapter: DataAdapter = {
   kind: "memory",
+  competitions: memoryCompetitions,
   cacheScope: "demo",
   eventOperations: {
     async addSizeQuestion(eventId, kind, expectedRevision) {

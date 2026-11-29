@@ -8,7 +8,7 @@ import { operatorDrafts, workspaces, workspaceMembers, workspaceInvites, events 
 
 const profileInput = z.object({ name: z.string().trim().min(1).max(150), profile: workspaceProfileSchema });
 const draftKey = z.string().regex(/^(new-organization|workspace-ws_[a-zA-Z0-9_-]+)$/).max(160);
-const editorKey = z.string().regex(/^vendor-[a-zA-Z0-9_-]{1,120}$/);
+const editorKey = z.string().regex(/^(?:vendor-[a-zA-Z0-9_-]{1,120}|competition-(?:new|(?:judge|message)-[a-zA-Z0-9_-]{1,100}))$/);
 
 function summary(row: typeof workspaces.$inferSelect): OrganizationWorkspace {
   return { id: row.id, name: row.name, profile: normalizeWorkspaceProfile(row.productProfile), revision: row.profileRevision, updatedAt: row.updatedAt?.toISOString() ?? "", signInPath: organizationSignInPath(row.id) };

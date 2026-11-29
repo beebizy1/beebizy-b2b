@@ -1,0 +1,105 @@
+import type {
+  CompetitionRepository,
+  CompetitionProgram,
+  CompetitionSnapshot,
+  CompetitionEntry,
+  CompetitionReview,
+  CompetitionMessage,
+  CompetitionAccess,
+  FounderCompetitionPortal,
+  JudgeCompetitionPortal,
+  PublicCompetition,
+} from "../competitions";
+interface Client {
+  get<T>(path: string): Promise<T>;
+  post<T>(path: string, body?: unknown): Promise<T>;
+  put<T>(path: string, body: unknown): Promise<T>;
+  patch<T>(path: string, body: unknown): Promise<T>;
+}
+export function competitionHttp(
+  client: Client,
+  publicRequest: <T>(path: string, init?: RequestInit) => Promise<T>,
+): CompetitionRepository {
+  const pub = <T>(path: string, access = "", method = "GET", body?: unknown) =>
+    publicRequest<T>(`/public/competitions${path}`, {
+      method,
+      headers: access ? { "x-beebizy-pitch-access": access } : {},
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  return {
+    list: () => client.get<CompetitionProgram[]>("/competitions"),
+    create: (title) =>
+      client.post<CompetitionProgram>("/competitions", { title }),
+    get: (id, options) => {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(options ?? {}))
+        if (v !== undefined) params.set(k, String(v));
+      return client.get<CompetitionSnapshot>(`/competitions/${id}?${params}`);
+    },
+    entriesPage: (id, offset) =>
+      client.get<{ entries: CompetitionEntry[]; nextOffset: number | null }>(
+        `/competitions/${id}/entries?offset=${offset}`,
+      ),
+    save: (id, revision, config) =>
+      client.put<CompetitionProgram>(`/competitions/${id}`, {
+        revision,
+        config,
+      }),
+    addJudge: (id, draft) =>
+      client.post<CompetitionAccess>(`/competitions/${id}/judges`, draft),
+    revokeJudge: async (id, judgeId) => {
+      await client.post(`/competitions/${id}/judges/${judgeId}/revoke`);
+    },
+    assign: (id, entryId, judgeId, round) =>
+      client.post<CompetitionReview>(`/competitions/${id}/reviews`, {
+        entryId,
+        judgeId,
+        round,
+      }),
+    updateEntry: (id, entryId, patch) =>
+      client.patch<CompetitionEntry>(
+        `/competitions/${id}/entries/${entryId}`,
+        patch,
+      ),
+    draftMessages: (id, input) =>
+      client.post<CompetitionMessage[]>(`/competitions/${id}/messages`, input),
+    sendMessages: (id, messageIds, consent) =>
+      client.post<CompetitionMessage[]>(`/competitions/${id}/messages/send`, {
+        messageIds,
+        consent,
+      }),
+    publicProgram: (token) => pub<PublicCompetition>(`/program/${token}`),
+    start: (token, name, email) =>
+      pub<CompetitionAccess>(`/program/${token}`, "", "POST", { name, email }),
+    founder: (id, access) =>
+      pub<FounderCompetitionPortal>(`/founder/${id}`, access),
+    saveEntry: (id, access, revision, document) =>
+      pub<CompetitionEntry>(`/founder/${id}`, access, "PUT", {
+        revision,
+        document,
+      }),
+    submitEntry: (id, access, revision) =>
+      pub<CompetitionEntry>(`/founder/${id}/submit`, access, "POST", {
+        revision,
+      }),
+    saveSlides: (id, access, slidesUrl, revision) =>
+      pub<CompetitionEntry>(`/founder/${id}/slides`, access, "PUT", {
+        slidesUrl,
+        revision,
+      }),
+    judge: (id, access, reviewId) =>
+      pub<JudgeCompetitionPortal>(
+        `/judge/${id}${reviewId ? "?review=" + encodeURIComponent(reviewId) : ""}`,
+        access,
+      ),
+    saveReview: (judgeId, access, id, revision, document, submit) =>
+      pub<CompetitionReview>(`/judge/${judgeId}/reviews/${id}`, access, "PUT", {
+        revision,
+        document,
+        submit,
+      }),
+    survey: async (role, id, access, text) => {
+      await pub(`/${role}/${id}/survey`, access, "PUT", { text });
+    },
+  };
+}
