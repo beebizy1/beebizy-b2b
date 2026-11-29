@@ -72,7 +72,7 @@ function DemoDataProvider({ children, adapter }: { children: ReactNode; adapter?
       adapter: adapter ?? memoryAdapter,
       mode: "demo",
       demoReason:
-        "No sign-in is configured, so the app is running on demo data. Everything works; nothing is saved.",
+        "Explore with demo data. Changes are not saved to a live organization.",
     }),
     [adapter],
   );

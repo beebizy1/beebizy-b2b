@@ -32,7 +32,7 @@ describe("product navigation", () => {
 
   it("keeps internal activity and feedback out of customer navigation, including staff demos", () => {
     expect(visibleNavItems(false)).toEqual(NAV_ITEMS);
-    expect(visibleNavItems(true)).toEqual(NAV_ITEMS);
+    expect(visibleNavItems(true).some(item=>item.href==="/app/competitions")).toBe(true);
     expect(visibleNavItems(true).some(item=>item.href.includes("admin")||item.href.includes("feedback"))).toBe(false);
   });
   it("applies organization tool settings while keeping Overview and planner labels separate",()=>{
@@ -54,6 +54,7 @@ describe("product navigation", () => {
 
   it("shows only the Santa Clara pilot workflow for that account experience", () => {
     expect(visibleNavItems(false, "enterprise", "santa-clara").map((item) => item.label)).toEqual([
+      "Pitch competitions",
       "Dashboard",
       "Events",
       "Import spreadsheet",
@@ -70,6 +71,7 @@ describe("product navigation", () => {
     ]);
     expect(isAppPathAllowed("/app/events/event-1/checklist", "santa-clara")).toBe(true);
     expect(isAppPathAllowed("/app/plan", "santa-clara")).toBe(true);
+    expect(isAppPathAllowed("/app/competitions/program-1", "santa-clara")).toBe(true);
     expect(isAppPathAllowed("/app/vendors", "santa-clara")).toBe(false);
     expect(isAppPathAllowed("/app/vendors/vendor-1", "santa-clara")).toBe(true);
     expect(isAppPathAllowed("/app/fundraising", "santa-clara")).toBe(false);

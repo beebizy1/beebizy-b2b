@@ -132,6 +132,7 @@ export const NAV_ITEMS: NavItem[] = [
 export const USER_ACTIVITY_PATH = "/app/admin/users";
 
 const SANTA_CLARA_NAV_ITEMS: NavItem[] = [
+  {label:"Pitch competitions",href:"/app/competitions",icon:Trophy,hint:"Applications, virtual and live judges, results and awards"},
   ...NAV_ITEMS.filter((item) => item.href === "/app" || item.href === "/app/events"),
   {
     label: "Import spreadsheet",
@@ -142,13 +143,14 @@ const SANTA_CLARA_NAV_ITEMS: NavItem[] = [
 ];
 
 export function visibleNavItems(
-  _canReviewFeedback: boolean,
+  canReviewFeedback: boolean,
   plan: PlanId = "enterprise",
   experience: AccountExperience = "standard",
   profile?: WorkspaceProductProfile,
 ): NavItem[] {
   if (experience === "santa-clara") return SANTA_CLARA_NAV_ITEMS;
   const planItems = NAV_ITEMS.filter((item) => !item.capability || planHasCapability(plan, item.capability));
+  if(canReviewFeedback)planItems.splice(4,0,{label:"Pitch competitions",href:"/app/competitions",icon:Trophy,hint:"Applications, judges, results and awards"});
   return planItems.filter(item => !profile?.eventTabs || !["/app/vendors", "/app/messages"].includes(item.href) || profile.eventTabs.includes("vendors"));
 }
 
@@ -321,6 +323,8 @@ export function isAppPathAllowed(pathname: string, experience: AccountExperience
     pathname === "/app" ||
     pathname === "/app/" ||
     pathname === "/app/plan" ||
+    pathname === "/app/competitions" ||
+    pathname.startsWith("/app/competitions/") ||
     pathname === "/app/settings" ||
     pathname === "/app/events" ||
     pathname.startsWith("/app/events/") ||
