@@ -24,6 +24,9 @@ import {
   type CompetitionReview,
   type CompetitionEntryDocument,
   type CompetitionMessage,
+  type CompetitionSurveyDraft,
+  competitionSurveySchema,
+  emptyCompetitionSurvey,
 } from "../competitions";
 
 type Store = {
@@ -35,14 +38,18 @@ type Store = {
     messages: CompetitionMessage[];
   }>;
   grants: Record<string, string>;
+  surveyDrafts: Record<string, CompetitionSurveyDraft>;
 };
-let store: Store = { programs: [], grants: {} };
+let store: Store = { programs: [], grants: {}, surveyDrafts: {} };
 const key = "beebizy:competition-demo:v1";
 function read() {
   try {
     const s =
       typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-    if (s) store = JSON.parse(s);
+    if (s) {
+      store = JSON.parse(s);
+      store.surveyDrafts ??= {};
+    }
   } catch {
     /* Device storage may be unavailable; the visible demo remains session-only. */
   }
@@ -112,6 +119,13 @@ function publicInfo(p: CompetitionProgram) {
     },
     accepting: p.config.published && isWindowOpen(opensAt, closesAt),
   };
+}
+function founderSafe(e: CompetitionEntry): CompetitionEntry {
+  const safe = clone(e);
+  safe.awardHistory = [];
+  if (!e.feedbackReleased) safe.decision = "pending";
+  if (!e.feedbackReleased || e.decision !== "winner") safe.award = emptyAward();
+  return safe;
 }
 function saveDoc<T>(
   record: {
@@ -184,15 +198,28 @@ export const memoryCompetitions: CompetitionRepository = {
             .reverse()
             .slice(options.messagesOffset, options.messagesOffset + 51);
     return clone({
-      loaded: options.entryId?"entry":options.messagesOffset!==undefined?"messages":"workspace",
+      loaded: options.entryId
+        ? "entry"
+        : options.messagesOffset !== undefined
+          ? "messages"
+          : "workspace",
       program: s.program,
       entries: selected,
-      entrySummaries: !options.entryId&&options.messagesOffset===undefined?s.entries.map(competitionEntrySummary):[],
+      entrySummaries:
+        !options.entryId && options.messagesOffset === undefined
+          ? s.entries.map(competitionEntrySummary)
+          : [],
       entryReviews: entryReviews.slice(0, 10),
       hasMoreEntryReviews: entryReviews.length > 10,
       hasMoreMessages: page.length > 50,
-      judges: !options.entryId&&options.messagesOffset===undefined?s.judges:[],
-      reviews: !options.entryId&&options.messagesOffset===undefined?s.reviews.map(competitionReviewSummary):[],
+      judges:
+        !options.entryId && options.messagesOffset === undefined
+          ? s.judges
+          : [],
+      reviews:
+        !options.entryId && options.messagesOffset === undefined
+          ? s.reviews.map(competitionReviewSummary)
+          : [],
       messages: page.slice(0, 50),
     });
   },
@@ -289,6 +316,7 @@ export const memoryCompetitions: CompetitionRepository = {
       decision: "pending",
       feedbackReleased: false,
       award: emptyAward(),
+      awardHistory: [],
       survey: "",
     };
     s.entries.push(e);
@@ -302,12 +330,9 @@ export const memoryCompetitions: CompetitionRepository = {
   },
   async founder(id, grant) {
     const { s, e } = findEntry(id, grant);
-    const safe = clone(e);
-    if (!e.feedbackReleased) {
-      safe.decision = "pending";
-      safe.award = emptyAward();
-    }
+    const safe = founderSafe(e);
     return {
+      surveyDraft: clone(store.surveyDrafts[id] ?? emptyCompetitionSurvey()),
       program: clone(publicInfo(s.program)),
       entry: safe,
       feedback: e.feedbackReleased
@@ -344,11 +369,11 @@ export const memoryCompetitions: CompetitionRepository = {
       fail("The email cannot be changed.");
     saveDoc<CompetitionEntryDocument>(e, revision, document);
     persist();
-    return clone(e);
+    return founderSafe(e);
   },
   async submitEntry(id, grant, revision) {
     const { s, e } = findEntry(id, grant);
-    if (e.submittedAt) return clone(e);
+    if (e.submittedAt) return founderSafe(e);
     if (e.revision !== revision || !publicInfo(s.program).accepting)
       fail(
         "Save the latest application while submissions are open.",
@@ -359,7 +384,7 @@ export const memoryCompetitions: CompetitionRepository = {
     e.submittedAt = now();
     e.revision++;
     persist();
-    return clone(e);
+    return founderSafe(e);
   },
   async saveSlides(id, grant, slidesUrl, revision) {
     const { e } = findEntry(id, grant);
@@ -376,7 +401,7 @@ export const memoryCompetitions: CompetitionRepository = {
     e.document = entryDocumentSchema.parse({ ...e.document, slidesUrl });
     e.revision++;
     persist();
-    return clone(e);
+    return founderSafe(e);
   },
   async addJudge(id, raw) {
     const s = snap(id),
@@ -447,7 +472,8 @@ export const memoryCompetitions: CompetitionRepository = {
       (r) =>
         r.entryId === entryId && r.judgeId === judgeId && r.round === round,
     );
-    if(existing?.submittedAt&&existing.document.conflict)fail("This judge reported a conflict. Choose another judge.","conflict");
+    if (existing?.submittedAt && existing.document.conflict)
+      fail("This judge reported a conflict. Choose another judge.", "conflict");
     if (existing) return clone(existing);
     const r: CompetitionReview = {
       id: crypto.randomUUID(),
@@ -473,12 +499,13 @@ export const memoryCompetitions: CompetitionRepository = {
       );
     const { email: _, ...safe } = j;
     return clone({
+      surveyDraft: store.surveyDrafts[id] ?? emptyCompetitionSurvey(),
       judge: safe,
       title: s.program.config.title,
       questions: s.program.config.questions,
       instructions: s.program.config.judgeInstructions,
       agenda: s.program.config.liveAgenda,
-      timeZone:s.program.config.timeZone,
+      timeZone: s.program.config.timeZone,
       windows: {
         virtual: {
           startsAt: s.program.config.virtualStartsAt,
@@ -496,7 +523,8 @@ export const memoryCompetitions: CompetitionRepository = {
           document: competitionEntrySummary(e).document,
         })),
       reviews: r.map(competitionReviewSummary),
-      ...(reviewId && !r.some(v=>v.id===reviewId&&v.document.conflict&&v.submittedAt)
+      ...(reviewId &&
+      !r.some((v) => v.id === reviewId && v.document.conflict && v.submittedAt)
         ? {
             reviewDetails:
               r.find((v) => v.id === reviewId) ??
@@ -550,6 +578,10 @@ export const memoryCompetitions: CompetitionRepository = {
       e.feedbackReleased = patch.feedbackReleased;
     if (patch.award) {
       if (e.decision !== "winner") fail("Only winners have award records.");
+      e.awardHistory = competitionHistory([
+        { revision: e.revision, document: clone(e.award), savedAt: now() },
+        ...(e.awardHistory ?? []),
+      ]);
       e.award = awardSchema.parse(patch.award);
     }
     e.revision++;
@@ -615,10 +647,44 @@ export const memoryCompetitions: CompetitionRepository = {
     persist();
     return clone(s.messages.filter((m) => ids.includes(m.id)));
   },
-  async survey(role, id, grant, text) {
-    if (text.length > 8000) fail("Keep feedback under8000characters.");
-    if (role === "founder") findEntry(id, grant).e.survey = text;
-    else findJudge(id, grant).j.survey = text;
+  async survey(role, id, grant, text, revision) {
+    const row =
+      role === "founder" ? findEntry(id, grant).e : findJudge(id, grant).j;
+    const current = store.surveyDrafts[id] ?? emptyCompetitionSurvey();
+    if (current.revision !== revision || current.document.text !== text)
+      fail(
+        "Your feedback changed. Save the latest draft before sharing.",
+        "conflict",
+      );
+    row.survey = competitionSurveySchema.parse({ text }).text;
+    const next = { ...current, revision: revision + 1 };
+    store.surveyDrafts[id] = next;
     persist();
+    return clone(next);
+  },
+  async saveSurveyDraft(role, id, grant, revision, document) {
+    if (role === "founder") findEntry(id, grant);
+    else findJudge(id, grant);
+    const current = store.surveyDrafts[id] ?? emptyCompetitionSurvey();
+    if (current.revision !== revision)
+      fail(
+        "Your feedback changed in another window. Your device draft is preserved.",
+        "conflict",
+      );
+    const next = {
+      revision: revision + 1,
+      document: competitionSurveySchema.parse(document),
+      history: competitionHistory([
+        {
+          revision: current.revision,
+          document: current.document,
+          savedAt: now(),
+        },
+        ...current.history,
+      ]),
+    };
+    store.surveyDrafts[id] = next;
+    persist();
+    return clone(next);
   },
 };

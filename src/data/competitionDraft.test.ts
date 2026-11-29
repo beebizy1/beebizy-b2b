@@ -17,6 +17,85 @@ const parse = (v: unknown) =>
   v as { text: string; nested: { answers: string[] } };
 const initial = { text: "old", nested: { answers: ["a", "b"] } };
 describe("competition draft recovery", () => {
+  it("acknowledges an unchanged recovered backup so the next reload does not falsely conflict", async () => {
+    const s = storage();
+    const save = async (revision: number, document: typeof initial) => ({
+      document,
+      revision: revision + 1,
+    });
+    const first = new CompetitionDraft(
+      "draft",
+      { document: initial, revision: 1 },
+      save,
+      s,
+      parse,
+      () => {},
+    );
+    first.update({ ...initial, text: "Recovered work" });
+    first.stop();
+    const second = new CompetitionDraft(
+      "draft",
+      { document: initial, revision: 1 },
+      save,
+      s,
+      parse,
+      () => {},
+    );
+    expect(await second.flush()).toBe(true);
+    expect(s.getItem("draft")).toBeNull();
+    const third = new CompetitionDraft(
+      "draft",
+      { document: second.state.document, revision: 2 },
+      save,
+      s,
+      parse,
+      () => {},
+    );
+    expect(third.state.status).toBe("saved");
+    second.stop();
+    third.stop();
+  });
+  it.each(["resolve", "reject"])(
+    "preserves a remounted editor after an old save %ss",
+    async (outcome) => {
+      const s = storage();
+      let resolve!: (value: {
+        document: typeof initial;
+        revision: number;
+      }) => void;
+      let reject!: (error: Error) => void;
+      const old = new CompetitionDraft(
+        "draft",
+        { document: initial, revision: 1 },
+        () =>
+          new Promise((yes, no) => {
+            resolve = yes;
+            reject = no;
+          }),
+        s,
+        parse,
+        () => {},
+      );
+      old.update({ ...initial, text: "older work" });
+      const pending = old.flush();
+      old.update({ ...initial, text: "older work changed during save" });
+      old.stop();
+      const next = new CompetitionDraft(
+        "draft",
+        { document: initial, revision: 1 },
+        async (_, document) => ({ document, revision: 2 }),
+        s,
+        parse,
+        () => {},
+      );
+      next.update({ ...initial, text: "newer work" });
+      if (outcome === "resolve") resolve({ document: initial, revision: 2 });
+      else reject(new Error("Offline"));
+      await pending;
+      expect(JSON.parse(s.getItem("draft")!).document.text).toBe("newer work");
+      next.stop();
+    },
+  );
   it("backs up every nested field immediately and restores the full unfinished document", () => {
     const s = storage();
     const d = new CompetitionDraft(
@@ -129,4 +208,27 @@ describe("competition draft recovery", () => {
   });
 });
 
-it("does not let an unmounted publisher clear a newer editor's backup",()=>{const s=storage();const old=new CompetitionDraft("draft",{document:initial,revision:1},async()=>({document:initial,revision:2}),s,parse,()=>{});old.stop();const next=new CompetitionDraft("draft",{document:initial,revision:1},async()=>({document:initial,revision:2}),s,parse,()=>{});next.update({...initial,text:"new work"});old.loadSaved({document:initial,revision:2});expect(JSON.parse(s.getItem("draft")!).document.text).toBe("new work");next.stop();});
+it("does not let an unmounted publisher clear a newer editor's backup", () => {
+  const s = storage();
+  const old = new CompetitionDraft(
+    "draft",
+    { document: initial, revision: 1 },
+    async () => ({ document: initial, revision: 2 }),
+    s,
+    parse,
+    () => {},
+  );
+  old.stop();
+  const next = new CompetitionDraft(
+    "draft",
+    { document: initial, revision: 1 },
+    async () => ({ document: initial, revision: 2 }),
+    s,
+    parse,
+    () => {},
+  );
+  next.update({ ...initial, text: "new work" });
+  old.loadSaved({ document: initial, revision: 2 });
+  expect(JSON.parse(s.getItem("draft")!).document.text).toBe("new work");
+  next.stop();
+});

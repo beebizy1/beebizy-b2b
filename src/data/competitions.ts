@@ -188,6 +188,19 @@ export interface Version<T> {
   document: T;
   savedAt: string;
 }
+export const competitionSurveySchema = z
+  .object({ text: z.string().max(8000) })
+  .strict();
+export interface CompetitionSurveyDraft {
+  revision: number;
+  document: z.infer<typeof competitionSurveySchema>;
+  history: Version<z.infer<typeof competitionSurveySchema>>[];
+}
+export const emptyCompetitionSurvey = (): CompetitionSurveyDraft => ({
+  revision: 1,
+  document: { text: "" },
+  history: [],
+});
 export interface CompetitionProgram {
   id: string;
   publicToken: string;
@@ -207,6 +220,7 @@ export interface CompetitionEntry {
   decision: z.infer<typeof decisionSchema>;
   feedbackReleased: boolean;
   award: CompetitionAward;
+  awardHistory: Version<CompetitionAward>[];
   survey: string;
 }
 export interface CompetitionJudge {
@@ -310,6 +324,7 @@ export interface PublicCompetition {
   accepting: boolean;
 }
 export interface FounderCompetitionPortal {
+  surveyDraft: CompetitionSurveyDraft;
   program: PublicCompetition;
   entry: CompetitionEntry;
   feedback: Array<{ round: CompetitionRound; feedback: string }>;
@@ -317,6 +332,7 @@ export interface FounderCompetitionPortal {
   paymentFormUrl: string;
 }
 export interface JudgeCompetitionPortal {
+  surveyDraft: CompetitionSurveyDraft;
   judge: Omit<CompetitionJudge, "email">;
   title: string;
   timeZone: string;
@@ -437,7 +453,15 @@ export interface CompetitionRepository {
     id: string,
     access: string,
     text: string,
-  ): Promise<void>;
+    revision: number,
+  ): Promise<CompetitionSurveyDraft>;
+  saveSurveyDraft(
+    role: "founder" | "judge",
+    id: string,
+    access: string,
+    revision: number,
+    document: z.infer<typeof competitionSurveySchema>,
+  ): Promise<CompetitionSurveyDraft>;
 }
 export function emptyAward(): CompetitionAward {
   return {

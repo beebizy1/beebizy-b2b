@@ -47,7 +47,112 @@ async function applicant(
   return { e, grant };
 }
 describe("competition program workflow", () => {
-  it("removes pitch materials after a submitted recusal and asks for another judge",async()=>{const p=await ready();const {e}=await applicant(p,"recused@example.invalid");const j=await repo.addJudge(p.id,{name:"Recused Judge",email:"recused-judge@example.invalid",rounds:["virtual"],conflicts:[]});const r=await repo.assign(p.id,e.id,j.id,"virtual");await repo.saveReview(j.id,j.access,r.id,r.revision,{scores:{},feedback:"",privateNotes:"Declared conflict",conflict:true},true);const portal=await repo.judge(j.id,j.access,r.id);expect(portal.reviewDetails).toBeUndefined();expect(portal.entryDetails).toBeUndefined();await expect(repo.assign(p.id,e.id,j.id,"virtual")).rejects.toThrow(/another judge/);});
+  it("conceals unreleased results and organizer award history on every founder mutation response", async () => {
+    const p = await ready();
+    const { e, grant } = await applicant(p, "privacy@example.invalid");
+    const winner = await repo.updateEntry(p.id, e.id, {
+      revision: e.revision,
+      decision: "winner",
+      award: {
+        amountCents: 10000,
+        formStatus: "requested",
+        paid: false,
+        paidAt: "",
+        paidBy: "",
+        reference: "INTERNAL-ONLY",
+      },
+    });
+    const retried = await repo.submitEntry(e.id, grant.access, winner.revision);
+    expect(retried.decision).toBe("pending");
+    expect(retried.award.amountCents).toBe(0);
+    expect(retried.awardHistory).toEqual([]);
+    expect(winner.awardHistory[0].document.amountCents).toBe(0);
+    const finalist = await repo.updateEntry(p.id, e.id, {
+      revision: winner.revision,
+      decision: "finalist",
+      feedbackReleased: true,
+    });
+    const slides = await repo.saveSlides(
+      e.id,
+      grant.access,
+      "https://example.com/slides",
+      finalist.revision,
+    );
+    expect(slides.award.amountCents).toBe(0);
+    expect(slides.awardHistory).toEqual([]);
+    expect(JSON.stringify(slides)).not.toContain("INTERNAL-ONLY");
+  });
+  it.each(["founder", "judge"] as const)(
+    "recovers a private %s feedback draft without sharing or overwriting another window",
+    async (role) => {
+      const p = await ready();
+      const g =
+        role === "founder"
+          ? (await applicant(p, "survey@example.invalid")).grant
+          : await repo.addJudge(p.id, {
+              name: "Survey Judge",
+              email: "survey-judge@example.invalid",
+              rounds: ["virtual"],
+              conflicts: [],
+            });
+      const draft = await repo.saveSurveyDraft(role, g.id, g.access, 1, {
+        text: "Private unfinished feedback",
+      });
+      const portal =
+        role === "founder"
+          ? await repo.founder(g.id, g.access)
+          : await repo.judge(g.id, g.access);
+      expect(portal.surveyDraft.document.text).toBe(
+        "Private unfinished feedback",
+      );
+      expect(JSON.stringify(await repo.get(p.id))).not.toContain(
+        "Private unfinished feedback",
+      );
+      await expect(
+        repo.saveSurveyDraft(role, g.id, g.access, 1, { text: "Stale window" }),
+      ).rejects.toThrow(/another window/);
+      await repo.survey(
+        role,
+        g.id,
+        g.access,
+        draft.document.text,
+        draft.revision,
+      );
+      await expect(
+        repo.survey(role, g.id, g.access, "Stale share", draft.revision),
+      ).rejects.toThrow(/changed/);
+    },
+  );
+  it("removes pitch materials after a submitted recusal and asks for another judge", async () => {
+    const p = await ready();
+    const { e } = await applicant(p, "recused@example.invalid");
+    const j = await repo.addJudge(p.id, {
+      name: "Recused Judge",
+      email: "recused-judge@example.invalid",
+      rounds: ["virtual"],
+      conflicts: [],
+    });
+    const r = await repo.assign(p.id, e.id, j.id, "virtual");
+    await repo.saveReview(
+      j.id,
+      j.access,
+      r.id,
+      r.revision,
+      {
+        scores: {},
+        feedback: "",
+        privateNotes: "Declared conflict",
+        conflict: true,
+      },
+      true,
+    );
+    const portal = await repo.judge(j.id, j.access, r.id);
+    expect(portal.reviewDetails).toBeUndefined();
+    expect(portal.entryDetails).toBeUndefined();
+    await expect(repo.assign(p.id, e.id, j.id, "virtual")).rejects.toThrow(
+      /another judge/,
+    );
+  });
 
   it("keeps a 200-application workspace lightweight and loads full answers only on demand", async () => {
     const p = await ready();

@@ -334,6 +334,7 @@ async function handlePublic(segments: string[], method: string, request: Request
       if (action === "reviews" && child && method === "PUT") return json(await competitions.saveCompetitionReview(id, access, child, await readBody(request)));
     }
     if ((role === "founder" || role === "judge") && id && action === "survey" && method === "PUT") return json(await competitions.saveCompetitionSurvey(role, id, access, await readBody(request)));
+    if ((role === "founder" || role === "judge") && id && action === "survey-draft" && method === "PUT") return json(await competitions.saveCompetitionSurveyDraft(role, id, access, await readBody(request)));
     return json({ error: "This competition action is not available." }, 404);
   }
 

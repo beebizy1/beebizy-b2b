@@ -1,0 +1,3 @@
+ALTER TABLE "competition_entries" ADD COLUMN "award_history" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "competition_entries" ADD COLUMN "survey_draft" jsonb DEFAULT '{"revision":1,"document":{"text":""},"history":[]}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "competition_judges" ADD COLUMN "survey_draft" jsonb DEFAULT '{"revision":1,"document":{"text":""},"history":[]}'::jsonb NOT NULL;

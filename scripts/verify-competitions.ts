@@ -5,8 +5,11 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "../src/server/db.ts";
 import { workspaces, competitionMessages } from "../src/server/schema.ts";
 import * as api from "../src/server/competitions.ts";
-import {getPrivateEditorDraft,savePrivateEditorDraft} from "../src/server/organizations.ts";
-import {operatorDrafts} from "../src/server/schema.ts";
+import {
+  getPrivateEditorDraft,
+  savePrivateEditorDraft,
+} from "../src/server/organizations.ts";
+import { operatorDrafts } from "../src/server/schema.ts";
 import { reviewScore } from "../src/data/competitions.ts";
 import type { RequestContext } from "../src/server/auth.ts";
 
@@ -41,7 +44,33 @@ try {
       subscriptionStatus: "beta",
     });
   let p = await api.createCompetition(ctx, "Synthetic competition QA");
-  for(const key of ["competition-new",`competition-judge-${p.id}`,`competition-message-${p.id}`]){const draft={values:{title:"Synthetic private draft",text:"Complete message text"},revision:Date.now(),discarded:false};await savePrivateEditorDraft(ctx,key,draft);assert.deepEqual((await getPrivateEditorDraft(ctx,key))?.values,draft.values);assert.equal(await getPrivateEditorDraft({...ctx,workspaceId:ids[1]},key),null);assert.equal(await getPrivateEditorDraft({...ctx,userId:`other-${suffix}`},key),null);}
+  for (const key of [
+    "competition-new",
+    `competition-judge-${p.id}`,
+    `competition-message-${p.id}`,
+  ]) {
+    const draft = {
+      values: {
+        title: "Synthetic private draft",
+        text: "Complete message text",
+      },
+      revision: Date.now(),
+      discarded: false,
+    };
+    await savePrivateEditorDraft(ctx, key, draft);
+    assert.deepEqual(
+      (await getPrivateEditorDraft(ctx, key))?.values,
+      draft.values,
+    );
+    assert.equal(
+      await getPrivateEditorDraft({ ...ctx, workspaceId: ids[1] }, key),
+      null,
+    );
+    assert.equal(
+      await getPrivateEditorDraft({ ...ctx, userId: `other-${suffix}` }, key),
+      null,
+    );
+  }
 
   await assert.rejects(
     () => api.getCompetition({ ...ctx, workspaceId: ids[1] }, p.id),
@@ -258,12 +287,46 @@ try {
     slidesUrl: "https://example.com/finalist-slides",
     revision: submitted.revision,
   });
-  await api.saveCompetitionSurvey("founder", granted.id, granted.access, {
-    text: "Synthetic team feedback",
-  });
-  await api.saveCompetitionSurvey("judge", j.id, j.access, {
-    text: "Synthetic judge feedback",
-  });
+  for (const [role, g, text] of [
+    ["founder", granted, "Synthetic team feedback"],
+    ["judge", j, "Synthetic judge feedback"],
+  ] as const) {
+    const privateDraft = await api.saveCompetitionSurveyDraft(
+      role,
+      g.id,
+      g.access,
+      { revision: 1, document: { text } },
+    );
+    assert.equal(
+      JSON.stringify(await api.getCompetition(ctx, p.id)).includes(text),
+      false,
+    );
+    const recovered =
+      role === "founder"
+        ? await api.founderCompetitionPortal(g.id, g.access)
+        : await api.judgeCompetitionPortal(g.id, g.access);
+    assert.equal(recovered.surveyDraft.document.text, text);
+    await assert.rejects(
+      () =>
+        api.saveCompetitionSurveyDraft(role, g.id, g.access, {
+          revision: 1,
+          document: { text: "Stale device" },
+        }),
+      { status: 409 },
+    );
+    await api.saveCompetitionSurvey(role, g.id, g.access, {
+      text,
+      revision: privateDraft.revision,
+    });
+    await assert.rejects(
+      () =>
+        api.saveCompetitionSurvey(role, g.id, g.access, {
+          text,
+          revision: privateDraft.revision,
+        }),
+      { status: 409 },
+    );
+  }
   assert.equal(
     (await api.founderCompetitionPortal(granted.id, granted.access)).entry
       .survey,
@@ -282,6 +345,25 @@ try {
     },
   });
   assert.equal(submitted.award.paid, true);
+  assert.equal(submitted.awardHistory[0].document.paid, false);
+  assert.equal(submitted.awardHistory[0].document.amountCents, 0);
+  const hidden = await api.updateCompetitionEntry(ctx, p.id, submitted.id, {
+    revision: submitted.revision,
+    feedbackReleased: false,
+  });
+  const retry = await api.submitCompetitionEntry(
+    granted.id,
+    granted.access,
+    { revision: hidden.revision },
+    origin,
+  );
+  assert.equal(retry.decision, "pending");
+  assert.equal(retry.award.amountCents, 0);
+  assert.deepEqual(retry.awardHistory, []);
+  submitted = await api.updateCompetitionEntry(ctx, p.id, submitted.id, {
+    revision: hidden.revision,
+    feedbackReleased: true,
+  });
   const preview = await api.draftCompetitionMessages(ctx, p.id, {
     requestId: randomUUID(),
     audience: "winners",
@@ -362,7 +444,7 @@ try {
     "PASS: real SQL persistence/history, concurrent save fencing, duplicate submission receipt, hashed grants, tenant and role isolation, frozen rubrics, independent review score, private feedback release, finalist slide fencing, surveys, external-payment records, explicit message approval, finalist live eligibility and judge revocation.",
   );
 } finally {
-  await db.delete(operatorDrafts).where(eq(operatorDrafts.userId,ctx.userId));
+  await db.delete(operatorDrafts).where(eq(operatorDrafts.userId, ctx.userId));
   for (const id of ids)
     await db.delete(workspaces).where(eq(workspaces.id, id));
   assert.deepEqual(

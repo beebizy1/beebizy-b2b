@@ -9,6 +9,7 @@ import type {
   FounderCompetitionPortal,
   JudgeCompetitionPortal,
   PublicCompetition,
+  CompetitionSurveyDraft,
 } from "../competitions";
 interface Client {
   get<T>(path: string): Promise<T>;
@@ -98,8 +99,17 @@ export function competitionHttp(
         document,
         submit,
       }),
-    survey: async (role, id, access, text) => {
-      await pub(`/${role}/${id}/survey`, access, "PUT", { text });
-    },
+    survey: (role, id, access, text, revision) =>
+      pub<CompetitionSurveyDraft>(`/${role}/${id}/survey`, access, "PUT", {
+        text,
+        revision,
+      }),
+    saveSurveyDraft: (role, id, access, revision, document) =>
+      pub<CompetitionSurveyDraft>(
+        `/${role}/${id}/survey-draft`,
+        access,
+        "PUT",
+        { revision, document },
+      ),
   };
 }

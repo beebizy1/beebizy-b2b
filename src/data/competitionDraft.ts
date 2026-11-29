@@ -23,6 +23,7 @@ export class CompetitionDraft<T> {
   private failures = 0;
   private writer = crypto.randomUUID();
   private stopped = false;
+  private recoveredRaw: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(
     private key: string,
@@ -47,6 +48,7 @@ export class CompetitionDraft<T> {
           baseRevision: number;
         };
         this.state.document = parse(local.document);
+        this.recoveredRaw = raw;
         this.state.dirty = true;
         if (local.baseRevision !== record.revision) {
           this.state.status = "conflict";
@@ -63,8 +65,15 @@ export class CompetitionDraft<T> {
   private emit() {
     if (!this.stopped) this.changed({ ...this.state });
   }
-  private backup() {
+  private backup(onlyIfOwned = false) {
+    if (this.stopped) return;
     try {
+      if (onlyIfOwned) {
+        const raw = this.storage.getItem(this.key);
+        const local = raw ? JSON.parse(raw) : null;
+        if (local?.writer !== this.writer || local.sequence !== this.sequence)
+          return;
+      }
       this.storage.setItem(
         this.key,
         JSON.stringify({
@@ -81,6 +90,7 @@ export class CompetitionDraft<T> {
     }
   }
   update(document: T) {
+    if (this.stopped) return;
     this.state.document = structuredClone(document);
     this.sequence++;
     this.state.dirty = true;
@@ -95,6 +105,14 @@ export class CompetitionDraft<T> {
     clearTimeout(this.timer);
     if (this.saving) return false;
     if (this.state.status === "conflict") return false;
+    if (this.recoveredRaw && this.state.dirty) {
+      try {
+        if (this.storage.getItem(this.key) === this.recoveredRaw) this.backup();
+      } catch {
+        /* A server save can still succeed without device storage. */
+      }
+      this.recoveredRaw = null;
+    }
     this.saving = true;
     try {
       while (this.state.dirty && !this.stopped) {
@@ -104,6 +122,7 @@ export class CompetitionDraft<T> {
         this.state.error = null;
         this.emit();
         const saved = await this.save(this.state.revision, document);
+        if (this.stopped) return false;
         this.state.revision = saved.revision;
         if (sequence === this.sequence) {
           this.state.document = saved.document;
@@ -116,7 +135,7 @@ export class CompetitionDraft<T> {
           } catch {
             /* Acknowledged server data remains authoritative. */
           }
-        } else this.backup();
+        } else this.backup(true);
         this.state.status = this.deviceOnly ? "device" : "saved";
         this.emit();
       }
@@ -130,11 +149,20 @@ export class CompetitionDraft<T> {
         error.code === "conflict";
       this.state.status = conflict ? "conflict" : "failed";
       this.state.error = competitionErrorMessage(error);
-      if (!this.stopped && error && typeof error === "object" && "code" in error && error.code === "unavailable" && this.failures < 2) {
+      if (
+        !this.stopped &&
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "unavailable" &&
+        this.failures < 2
+      ) {
         this.failures += 1;
-        this.timer = setTimeout(() => { void this.flush(); }, 1200 * this.failures);
+        this.timer = setTimeout(() => {
+          void this.flush();
+        }, 1200 * this.failures);
       }
-      this.backup();
+      this.backup(true);
       this.emit();
       return false;
     } finally {

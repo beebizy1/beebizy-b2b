@@ -65,6 +65,8 @@ export async function applicationCards(
     email: _email,
     accessHash: _accessHash,
     survey: _survey,
+    surveyDraft: _surveyDraft,
+    awardHistory: _awardHistory,
     ...columns
   } = getTableColumns(entries);
   const rows = await db

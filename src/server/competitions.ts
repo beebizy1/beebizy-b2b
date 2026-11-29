@@ -11,6 +11,7 @@ import {
   message,
   competition,
   founderGrant,
+  founderEntry,
   judgeGrant,
 } from "./competitionAccess.ts";
 import {
@@ -20,6 +21,10 @@ import {
   applicationCards,
 } from "./competitionWorkspace.ts";
 export { getCompetition, competitionEntriesPage };
+export {
+  saveCompetitionSurvey,
+  saveCompetitionSurveyDraft,
+} from "./competitionSurveys.ts";
 import { asc, desc } from "drizzle-orm";
 import { and, eq, isNull, sql, inArray, or, lt } from "drizzle-orm";
 import { z } from "zod";
@@ -267,13 +272,9 @@ export async function founderCompetitionPortal(
           ),
         )
     : [];
-  const safe = entry(row);
-  safe.decision = row.feedbackReleased ? safe.decision : "pending";
-  safe.award =
-    row.feedbackReleased && safe.decision === "winner"
-      ? safe.award
-      : emptyAward();
+  const safe = founderEntry(row);
   return {
+    surveyDraft: row.surveyDraft,
     program: publicInfo(p),
     entry: safe,
     feedback,
@@ -340,7 +341,7 @@ export async function saveCompetitionEntry(
     )
     .returning();
   return saved
-    ? entry(saved)
+    ? founderEntry(saved)
     : error(
         "Your application changed in another window. Your device copy is safe; reload the server version.",
         409,
@@ -431,7 +432,7 @@ export async function submitCompetitionEntry(
       .onConflictDoNothing();
     await deliverMessage(messageId);
   }
-  return entry(saved);
+  return founderEntry(saved);
 }
 export async function saveCompetitionSlides(
   entryId: string,
@@ -455,7 +456,7 @@ export async function saveCompetitionSlides(
     .where(and(eq(entries.id, row.id), eq(entries.revision, expectedRevision)))
     .returning();
   return saved
-    ? entry(saved)
+    ? founderEntry(saved)
     : error(
         "Your application changed. Reload the saved slide link before continuing.",
         409,
@@ -642,6 +643,7 @@ export async function judgeCompetitionPortal(
   }
   const { email: _, ...safe } = judge(row);
   return {
+    surveyDraft: row.surveyDraft,
     judge: safe,
     title: p.config.title,
     questions: p.config.questions,
@@ -759,7 +761,23 @@ export async function updateCompetitionEntry(
     error("Award records are only available for selected winners.");
   const [saved] = await db
     .update(entries)
-    .set({ ...patch, revision: expectedRevision + 1, updatedAt: new Date() })
+    .set({
+      ...patch,
+      ...(patch.award
+        ? {
+            awardHistory: competitionHistory([
+              {
+                revision: row.revision,
+                document: row.award,
+                savedAt: row.updatedAt.toISOString(),
+              },
+              ...row.awardHistory,
+            ]),
+          }
+        : {}),
+      revision: expectedRevision + 1,
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(entries.id, row.id),
@@ -898,29 +916,4 @@ export async function sendCompetitionMessages(
         ),
       )
   ).map(message);
-}
-export async function saveCompetitionSurvey(
-  role: "founder" | "judge",
-  recordId: string,
-  access: string,
-  raw: unknown,
-) {
-  const { text } = z
-    .object({ text: z.string().max(8000) })
-    .strict()
-    .parse(raw);
-  if (role === "founder") {
-    await founderGrant(recordId, access);
-    await db
-      .update(entries)
-      .set({ survey: text })
-      .where(eq(entries.id, recordId));
-  } else {
-    await judgeGrant(recordId, access);
-    await db
-      .update(judges)
-      .set({ survey: text })
-      .where(eq(judges.id, recordId));
-  }
-  return { ok: true };
 }

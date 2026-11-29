@@ -1,10 +1,16 @@
 import { Panel, PanelHeader } from "@/components/primitives";
 import { useCompetitionDraft } from "@/hooks/useCompetitionDraft";
-import { awardRecoverySchema, type CompetitionSnapshot, type CompetitionEntrySummary } from "@/data/competitions";
+import {
+  awardRecoverySchema,
+  type CompetitionSnapshot,
+  type CompetitionEntrySummary,
+} from "@/data/competitions";
 import { Field, Toggle, DraftBar, inputClass } from "./Fields";
 import { dateInput, dateValue } from "./helpers";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 export default function Awards({
   snapshot: s,
   busy,
@@ -54,6 +60,17 @@ function AwardEditor({
   act: (f: () => Promise<unknown>) => Promise<void>;
 }) {
   const adapter = useData();
+  const [showHistory, setShowHistory] = useState(false);
+  const history = useQuery({
+    queryKey: [
+      "competition-award-history",
+      adapter.cacheScope,
+      programId,
+      e.id,
+    ],
+    queryFn: () => adapter.competitions.get(programId, { entryId: e.id }),
+    enabled: showHistory,
+  });
   const a = e.award;
   const edit = useCompetitionDraft(
     `beebizy:award:${adapter.cacheScope}:${e.id}`,
@@ -74,7 +91,35 @@ function AwardEditor({
       <h3 className="text-lg font-bold">
         {e.document.venture} · {e.document.name}
       </h3>
-      <DraftBar {...edit} record={{ document: a, revision: e.revision }} />
+      <DraftBar
+        {...edit}
+        record={{ document: a, revision: e.revision }}
+        history={history.data?.entries[0]?.awardHistory}
+        restore={(doc) => {
+          if (
+            !doc.paid ||
+            confirm(
+              "Restore a record marked paid? Only continue if this payment was completed outside Beebizy. No money will be transferred.",
+            )
+          )
+            edit.setDocument(doc);
+        }}
+      />
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setShowHistory(true);
+          if (showHistory) void history.refetch();
+        }}
+      >
+        Load previous award versions
+      </Button>
+      {history.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Could not load award history. Try again.
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Award amount"

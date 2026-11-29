@@ -743,6 +743,13 @@
       "when": 1795927381184,
       "tag": "0105_competition_queue_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795930054209,
+      "tag": "0106_competition_draft_recovery",
+      "breakpoints": true
     }
   ]
 }

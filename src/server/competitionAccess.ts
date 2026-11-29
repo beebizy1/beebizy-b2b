@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   decisionSchema,
+  emptyAward,
   roundSchema,
   type CompetitionProgram,
   type CompetitionEntry,
@@ -43,7 +44,7 @@ export function program(row: typeof programs.$inferSelect): CompetitionProgram {
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 export function entry(row: typeof entries.$inferSelect): CompetitionEntry {
-  const { accessHash: _, email: _email, ...safe } = row;
+  const { accessHash: _, email: _email, surveyDraft: _draft, ...safe } = row;
   return {
     ...safe,
     decision: decisionSchema.parse(row.decision),
@@ -52,7 +53,18 @@ export function entry(row: typeof entries.$inferSelect): CompetitionEntry {
   };
 }
 export function judge(row: typeof judges.$inferSelect): CompetitionJudge {
-  const { accessHash: _, ...safe } = row;
+  const { accessHash: _, surveyDraft: _draft, ...safe } = row;
+  return safe;
+}
+/** Every founder response uses the same result-release boundary, including retries. */
+export function founderEntry(
+  row: typeof entries.$inferSelect,
+): CompetitionEntry {
+  const safe = entry(row);
+  if (!row.feedbackReleased) safe.decision = "pending";
+  if (!row.feedbackReleased || safe.decision !== "winner")
+    safe.award = emptyAward();
+  safe.awardHistory = [];
   return safe;
 }
 export function review(row: typeof reviews.$inferSelect): CompetitionReview {

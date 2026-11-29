@@ -1,3 +1,4 @@
+import Survey from "./Survey";
 import { formatInZone } from "@/lib/datetime";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -207,8 +208,12 @@ function FounderEditor({
   reload: () => void;
 }) {
   const adapter = useData(),
-    repo = adapter.competitions,
-    e = portal.entry;
+    repo = adapter.competitions;
+  const [submitted, setSubmitted] = useState<CompetitionEntry | null>(null);
+  const e =
+    submitted && submitted.revision > portal.entry.revision
+      ? submitted
+      : portal.entry;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -235,7 +240,9 @@ function FounderEditor({
         throw new Error(
           "Wait for your draft to save, or resolve the save message first.",
         );
-      await repo.submitEntry(e.id, access, edit.current().revision);
+      setSubmitted(
+        await repo.submitEntry(e.id, access, edit.current().revision),
+      );
       reload();
     } catch (err) {
       setError(
@@ -256,7 +263,7 @@ function FounderEditor({
         }
       />
       <Panel>
-        <div className="space-y-4 p-5">
+        <fieldset disabled={busy} className="space-y-4 p-5">
           <p className="text-sm">
             {locked
               ? `Received ${new Date(e.submittedAt!).toLocaleString()}. Your submitted answers are locked.`
@@ -350,7 +357,7 @@ function FounderEditor({
               </Button>
             </div>
           ) : null}
-        </div>
+        </fieldset>
       </Panel>
       {e.feedbackReleased ? (
         <Panel>
@@ -406,7 +413,12 @@ function FounderEditor({
           </p>
         </Panel>
       ) : null}
-      <Survey role="founder" id={e.id} access={access} initial={e.survey} />
+      <Survey
+        role="founder"
+        id={e.id}
+        access={access}
+        initial={portal.surveyDraft}
+      />
     </div>
   );
 }
@@ -449,7 +461,28 @@ export function JudgeCompetition({ id }: { id: string }) {
           <p className="whitespace-pre-wrap text-sm leading-6">
             {p.instructions}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">{p.judge.rounds.map(round=><div key={round} className="rounded-xl border border-hairline bg-muted/30 p-4"><h3 className="text-sm font-bold">{round==="virtual"?"Virtual review window":"Live judging window"}</h3><p className="mt-2 text-sm leading-6">{p.windows[round].startsAt&&p.windows[round].endsAt?`${formatInZone(p.windows[round].startsAt,p.timeZone,"dayMonthYearTime")} to ${formatInZone(p.windows[round].endsAt,p.timeZone,"dayMonthYearTime")}`:"Your organizer will share the schedule here."}</p><p className="mt-1 text-xs text-muted-foreground">{p.timeZone.replaceAll("_"," ")}</p></div>)}</div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {p.judge.rounds.map((round) => (
+              <div
+                key={round}
+                className="rounded-xl border border-hairline bg-muted/30 p-4"
+              >
+                <h3 className="text-sm font-bold">
+                  {round === "virtual"
+                    ? "Virtual review window"
+                    : "Live judging window"}
+                </h3>
+                <p className="mt-2 text-sm leading-6">
+                  {p.windows[round].startsAt && p.windows[round].endsAt
+                    ? `${formatInZone(p.windows[round].startsAt, p.timeZone, "dayMonthYearTime")} to ${formatInZone(p.windows[round].endsAt, p.timeZone, "dayMonthYearTime")}`
+                    : "Your organizer will share the schedule here."}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {p.timeZone.replaceAll("_", " ")}
+                </p>
+              </div>
+            ))}
+          </div>
           {p.agenda ? (
             <details>
               <summary className="cursor-pointer text-sm font-semibold">
@@ -465,7 +498,7 @@ export function JudgeCompetition({ id }: { id: string }) {
               <button
                 key={r.id}
                 className={`rounded-xl border p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${r.id === selected ? "border-primary bg-primary/10" : "border-hairline"}`}
-                disabled={!!r.submittedAt&&r.conflict}
+                disabled={!!r.submittedAt && r.conflict}
                 onClick={() => setSelected(r.id)}
               >
                 <strong className="block">
@@ -500,7 +533,7 @@ export function JudgeCompetition({ id }: { id: string }) {
           reload={() => void query.refetch()}
         />
       ) : null}
-      <Survey role="judge" id={id} access={access} initial={p.judge.survey} />
+      <Survey role="judge" id={id} access={access} initial={p.surveyDraft} />
     </Frame>
   );
 }
@@ -519,9 +552,10 @@ function JudgeReviewEditor({
   const e = p.entryDetails!;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const window = p.windows[r.round];
   const open = isWindowOpen(window.startsAt, window.endsAt);
-  const locked = !!r.submittedAt || !open;
+  const locked = submitted || !!r.submittedAt || !open;
   const edit = useCompetitionDraft(
     `beebizy:pitch-review:${adapter.cacheScope}:${p.judge.id}:${r.id}`,
     { document: r.document, revision: r.revision },
@@ -544,7 +578,7 @@ function JudgeReviewEditor({
         title={e.document.venture}
         description={`${r.round} scorecard · ${r.submittedAt ? "Submitted" : open ? "Review in progress" : "Review window closed"}`}
       />
-      <div className="space-y-5 p-5">
+      <fieldset disabled={busy} className="space-y-5 p-5">
         <DraftBar
           {...edit}
           record={{ document: r.document, revision: r.revision }}
@@ -667,6 +701,7 @@ function JudgeReviewEditor({
                   edit.current().document,
                   true,
                 );
+                setSubmitted(true);
                 reload();
               } catch (err) {
                 setError(
@@ -692,69 +727,10 @@ function JudgeReviewEditor({
               : "Contact the organizer if you need the review window reopened."}
           </p>
         )}
-      </div>
+      </fieldset>
     </Panel>
   );
 }
-function Survey({
-  role,
-  id,
-  access,
-  initial,
-}: {
-  role: "founder" | "judge";
-  id: string;
-  access: string;
-  initial: string;
-}) {
-  const adapter = useData();
-  const [text, setText] = useState(
-    () =>
-      localStorage.getItem(`beebizy:competition-survey:${role}:${id}`) ??
-      initial,
-  );
-  const [message, setMessage] = useState("");
-  return (
-    <Panel>
-      <PanelHeader
-        title="Help improve the next competition"
-        description="Share feedback about the application or judging experience."
-      />
-      <div className="space-y-4 p-5">
-        <Field
-          label="Your experience and suggestions"
-          value={text}
-          multiline
-          onChange={(v) => {
-            setText(v);
-            localStorage.setItem(`beebizy:competition-survey:${role}:${id}`, v);
-          }}
-        />
-        <Button
-          variant="outline"
-          onClick={async () => {
-            try {
-              await adapter.competitions.survey(role, id, access, text);
-              setMessage("Feedback saved. Thank you!");
-            } catch (e) {
-              setMessage(
-                e instanceof Error
-                  ? e.message
-                  : "Could not save feedback. Your device copy is preserved.",
-              );
-            }
-          }}
-        >
-          Share feedback
-        </Button>
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {message}
-        </p>
-      </div>
-    </Panel>
-  );
-}
-
 function FinalistSlides({
   entry: e,
   access,

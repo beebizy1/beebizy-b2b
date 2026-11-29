@@ -1934,6 +1934,8 @@ export const competitionPrograms = pgTable("competition_programs", {
   createdAt: createdAt(), updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("competition_program_workspace_idx").on(t.workspaceId)]);
 export const competitionEntries = pgTable("competition_entries", {
+  awardHistory: jsonb("award_history").$type<import("../data/competitions.ts").Version<import("../data/competitions.ts").CompetitionAward>[]>().notNull().default([]),
+  surveyDraft: jsonb("survey_draft").$type<import("../data/competitions.ts").CompetitionSurveyDraft>().notNull().default({revision:1,document:{text:""},history:[]}),
   id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
   email: text("email").notNull(), accessHash: text("access_hash").notNull(),
   document: jsonb("document").$type<import("../data/competitions.ts").CompetitionEntryDocument>().notNull(),
@@ -1944,6 +1946,7 @@ export const competitionEntries = pgTable("competition_entries", {
   updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[uniqueIndex("competition_entry_email_idx").on(t.programId,t.email)]);
 export const competitionJudges = pgTable("competition_judges", {
+  surveyDraft: jsonb("survey_draft").$type<import("../data/competitions.ts").CompetitionSurveyDraft>().notNull().default({revision:1,document:{text:""},history:[]}),
   id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
   name: text("name").notNull(), email: text("email").notNull(), accessHash: text("access_hash").notNull(),
   rounds: jsonb("rounds").$type<import("../data/competitions.ts").CompetitionRound[]>().notNull(),
