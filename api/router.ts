@@ -1,4 +1,6 @@
 import * as competitions from "../src/server/competitions.ts";
+import * as competitionAutomation from "../src/server/competitionAutomationStore.ts";
+import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/server/competitionAutomationJobs.ts";
 /**
  * The API.
  *
@@ -803,6 +805,14 @@ async function handleAuthed(
 
   switch (resource) {
     case "competitions": {
+      if(a&&b==="automation"){
+        if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));
+        if(!c&&method==="PUT")return json(await competitionAutomation.saveCompetitionAutomation(ctx,a,body));
+        if(c==="approve"&&method==="POST"){await competitionAutomation.approveCompetitionAutomation(ctx,a,body);await wakeCompetitionAutomation(a);return json(await competitionAutomation.getCompetitionAutomation(ctx,a));}
+        if(c==="pause"&&method==="POST")return json(await competitionAutomation.pauseCompetitionAutomation(ctx,a));
+        if(c==="run"&&method==="POST")return json(await queueCompetitionAutomation(ctx,a));
+        return notFound();
+      }
       if (!a && method === "GET") return json(await competitions.listCompetitions(ctx));
       if (!a && method === "POST") return json(await competitions.createCompetition(ctx, body.title), 201);
       if (a && !b && method === "GET") return json(await competitions.getCompetition(ctx, a,{workspaceOnly:true,entryId:url.searchParams.get("entryId")??undefined,reviewOffset:Number(url.searchParams.get("reviewOffset")??0),messagesOffset:url.searchParams.has("messagesOffset")?Number(url.searchParams.get("messagesOffset")):undefined}));

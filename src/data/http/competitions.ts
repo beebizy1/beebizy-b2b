@@ -28,6 +28,18 @@ export function competitionHttp(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   return {
+    automation: (id) => client.get(`/competitions/${id}/automation`),
+    saveAutomation: (id, revision, document) =>
+      client.put(`/competitions/${id}/automation`, { revision, document }),
+    approveAutomation: (id, revision, programRevision, consent) =>
+      client.post(`/competitions/${id}/automation/approve`, {
+        revision,
+        programRevision,
+        consent,
+      }),
+    pauseAutomation: (id) =>
+      client.post(`/competitions/${id}/automation/pause`),
+    runAutomation: (id) => client.post(`/competitions/${id}/automation/run`),
     list: () => client.get<CompetitionProgram[]>("/competitions"),
     create: (title) =>
       client.post<CompetitionProgram>("/competitions", { title }),

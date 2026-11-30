@@ -1,4 +1,6 @@
 vi.mock("./competitions",()=>Object.fromEntries(["listCompetitions","createCompetition","getCompetition","competitionEntriesPage","saveCompetition","publicCompetition","startCompetitionEntry","founderCompetitionPortal","saveCompetitionEntry","submitCompetitionEntry","saveCompetitionSlides","addCompetitionJudge","revokeCompetitionJudge","assignCompetitionReview","judgeCompetitionPortal","saveCompetitionReview","updateCompetitionEntry","draftCompetitionMessages","sendCompetitionMessages","saveCompetitionSurvey","saveCompetitionSurveyDraft"].map(name=>[name,vi.fn()])));
+vi.mock("./competitionAutomationStore",()=>Object.fromEntries(["getCompetitionAutomation","saveCompetitionAutomation","approveCompetitionAutomation","pauseCompetitionAutomation"].map(name=>[name,vi.fn()])));
+vi.mock("./competitionAutomationJobs",()=>({queueCompetitionAutomation:vi.fn(),wakeCompetitionAutomation:vi.fn()}));
 import { describe, expect, it, vi } from "vitest";
 import { emptyEventOperations } from "../data/eventOperations";
 vi.mock("./eventOperations", () => ({ addEventSizeQuestion: vi.fn(), getEventOperations: vi.fn(), saveEventOperations: vi.fn(), eventOperationsFinancials: vi.fn(), readEventOperations: vi.fn().mockResolvedValue({ document: { apparel: { questionIds: [], cutoffAt: null } } }) }));
@@ -1647,6 +1649,12 @@ describe("guided size setup endpoint", () => {
 
 
 describe("competition API boundaries",()=>{
+ it("routes workflow approval with organizer scope and excludes event-only collaborators",async()=>{
+  const service=await import("./competitionAutomationStore");const jobs=await import("./competitionAutomationJobs");const context={userId:"owner",workspaceId:"company",role:"owner" as const,email:null};vi.mocked(authorize).mockResolvedValue(context);vi.mocked(service.getCompetitionAutomation).mockResolvedValue({enabled:true} as never);
+  const body={revision:3,programRevision:7,consent:true};const request=()=>new Request("http://localhost/api/competitions/program/automation/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  expect((await handleRequest(request())).status).toBe(200);expect(service.approveCompetitionAutomation).toHaveBeenCalledWith(context,"program",body);expect(jobs.wakeCompetitionAutomation).toHaveBeenCalledWith("program");
+  vi.mocked(authorize).mockResolvedValue({...context,eventScopeId:"only-event"});expect((await handleRequest(request())).status).toBe(403);
+ });
  it("derives organizer workspace scope from authentication and excludes event-only seats",async()=>{
   const service=await import("./competitions");
   const context={userId:"organizer",workspaceId:"competition-workspace",role:"owner" as const,email:"owner@example.invalid"};

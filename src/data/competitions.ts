@@ -256,6 +256,9 @@ export interface CompetitionReview {
   history: Version<CompetitionReviewDocument>[];
 }
 export interface CompetitionMessage {
+  automationRevision?: number | null;
+  automationProgramRevision?: number | null;
+  attemptCount?: number;
   id: string;
   programId: string;
   to: string;
@@ -360,6 +363,26 @@ export const judgeDraftSchema = z
   .strict();
 export type CompetitionJudgeDraft = z.infer<typeof judgeDraftSchema>;
 export interface CompetitionRepository {
+  automation(
+    id: string,
+  ): Promise<import("./competitionAutomation").AutomationRecord>;
+  saveAutomation(
+    id: string,
+    revision: number,
+    document: import("./competitionAutomation").AutomationDocument,
+  ): Promise<import("./competitionAutomation").AutomationRecord>;
+  approveAutomation(
+    id: string,
+    revision: number,
+    programRevision: number,
+    consent: boolean,
+  ): Promise<import("./competitionAutomation").AutomationRecord>;
+  pauseAutomation(
+    id: string,
+  ): Promise<import("./competitionAutomation").AutomationRecord>;
+  runAutomation(
+    id: string,
+  ): Promise<import("./competitionAutomation").AutomationRecord>;
   list(): Promise<CompetitionProgram[]>;
   create(title: string): Promise<CompetitionProgram>;
   get(

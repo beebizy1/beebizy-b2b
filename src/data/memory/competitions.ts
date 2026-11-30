@@ -1,5 +1,13 @@
 import { DataError } from "../adapter";
 import {
+  automationDocumentSchema,
+  automationRecoverySchema,
+  defaultAutomationDocument,
+  automationApproved,
+  planCompetitionAutomation,
+  type AutomationRecord,
+} from "../competitionAutomation";
+import {
   competitionConfigSchema,
   entryDocumentSchema,
   reviewDocumentSchema,
@@ -36,6 +44,7 @@ type Store = {
     judges: CompetitionJudge[];
     reviews: CompetitionReview[];
     messages: CompetitionMessage[];
+    automation?: AutomationRecord;
   }>;
   grants: Record<string, string>;
   surveyDrafts: Record<string, CompetitionSurveyDraft>;
@@ -155,6 +164,172 @@ function saveDoc<T>(
   record.updatedAt = now();
 }
 export const memoryCompetitions: CompetitionRepository = {
+  async automation(id) {
+    const s = snap(id);
+    s.automation ??= {
+      programId: id,
+      revision: 1,
+      document: defaultAutomationDocument(),
+      history: [],
+      enabled: false,
+      approvedRevision: null,
+      approvedProgramRevision: null,
+      approvedAt: null,
+      approvedBy: null,
+      queuedAt: null,
+      running: false,
+      lastRunAt: null,
+      lastError: null,
+      lastResult: null,
+    };
+    persist();
+    return clone(s.automation);
+  },
+  async saveAutomation(id, revision, document) {
+    await memoryCompetitions.automation(id);
+    const r = snap(id).automation!;
+    if (r.revision !== revision)
+      fail(
+        "This workflow changed in another window. Your device draft is preserved.",
+        "conflict",
+      );
+    r.history = competitionHistory([
+      { revision: r.revision, document: clone(r.document), savedAt: now() },
+      ...r.history,
+    ]);
+    r.document = automationRecoverySchema.parse(document);
+    r.revision++;
+    persist();
+    return clone(r);
+  },
+  async approveAutomation(id, revision, programRevision, consent) {
+    await memoryCompetitions.automation(id);
+    const s = snap(id),
+      r = s.automation!;
+    if (
+      !consent ||
+      r.revision !== revision ||
+      s.program.revision !== programRevision
+    )
+      fail("Review the saved plan before enabling it.", "conflict");
+    automationDocumentSchema.parse(r.document);
+    if (
+      !r.document.judgeIds.length ||
+      r.document.judgeIds.some(
+        (id) => !s.judges.some((j) => j.id === id && j.active),
+      )
+    )
+      fail("Choose active judges before enabling the workflow.");
+    const c = s.program.config;
+    if (
+      !(
+        (c.virtualStartsAt && c.virtualEndsAt) ||
+        (c.liveStartsAt && c.liveEndsAt)
+      )
+    )
+      fail("Set at least one judging window first.");
+    if (!r.document.autoAssign && r.document.reminderMode === "off")
+      fail("Choose a workflow rule first.");
+    r.enabled = true;
+    r.approvedRevision = revision;
+    r.approvedProgramRevision = programRevision;
+    r.approvedBy = "demo";
+    r.approvedAt = now();
+    r.lastError = null;
+    persist();
+    return clone(r);
+  },
+  async pauseAutomation(id) {
+    await memoryCompetitions.automation(id);
+    const r = snap(id).automation!;
+    r.enabled = false;
+    r.running = false;
+    persist();
+    return clone(r);
+  },
+  async runAutomation(id) {
+    const initial = await memoryCompetitions.automation(id);
+    let s = snap(id);
+    if (!automationApproved(initial, s.program.revision))
+      fail("Approve the saved workflow before running it.", "conflict");
+    const snapshot = await memoryCompetitions.get(id);
+    const plan = planCompetitionAutomation(snapshot, initial.document);
+    let assignments = 0,
+      drafts = 0;
+    for (const a of plan.assignments) {
+      const latest = snap(id);
+      if (!automationApproved(latest.automation!, latest.program.revision))
+        break;
+      await memoryCompetitions.assign(id, a.entryId, a.judgeId, a.round);
+      assignments++;
+    }
+    const next = planCompetitionAutomation(
+      await memoryCompetitions.get(id),
+      initial.document,
+    );
+    s = snap(id);
+    for (const m of next.reminders)
+      if (!s.messages.some((row) => row.id === m.id)) {
+        s.messages.push({
+          id: m.id,
+          programId: id,
+          to: m.to,
+          subject: m.subject,
+          text: m.text,
+          status: "draft",
+          error: null,
+          sentAt: null,
+          automationRevision: initial.revision,
+          automationProgramRevision: s.program.revision,
+          attemptCount: 0,
+        });
+        drafts++;
+      }
+    const stale = s.messages.filter(
+      (m) =>
+        next.reminders.some((r) => r.id === m.id) &&
+        m.status !== "sent" &&
+        (m.automationRevision !== initial.revision ||
+          m.automationProgramRevision !== s.program.revision),
+    );
+    if (stale.length)
+      next.attention.push(
+        `${stale.length} earlier reminder draft${stale.length === 1 ? " needs" : "s need"} review in Messages after settings changed.`,
+      );
+    s.automation!.lastResult = {
+      assignments,
+      drafts,
+      sent: 0,
+      attention: next.attention,
+    };
+    s.automation!.lastRunAt = now();
+    s.automation!.lastError = null;
+    if (initial.document.reminderMode === "send")
+      for (const m of s.messages.filter(
+        (m) =>
+          next.reminders.some((r) => r.id === m.id) &&
+          m.automationRevision === initial.revision &&
+          m.automationProgramRevision === s.program.revision &&
+          ["draft", "failed"].includes(m.status) &&
+          (m.attemptCount ?? 0) < 2,
+      )) {
+        m.status = "failed";
+        m.attemptCount = (m.attemptCount ?? 0) + 1;
+        m.error = "Demo mode never sends email. Your draft is preserved.";
+        s.automation!.lastError = m.error;
+      }
+    if (
+      initial.document.reminderMode === "send" &&
+      s.messages.some(
+        (m) =>
+          next.reminders.some((r) => r.id === m.id) && m.status === "failed",
+      )
+    )
+      s.automation!.lastError =
+        "Demo mode never sends email. Review your reminder drafts in Messages.";
+    persist();
+    return clone(s.automation!);
+  },
   async list() {
     read();
     return clone(store.programs.map((s) => s.program));

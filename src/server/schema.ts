@@ -1962,7 +1962,31 @@ export const competitionReviews = pgTable("competition_reviews", {
   updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[uniqueIndex("competition_review_assignment_idx").on(t.entryId,t.judgeId,t.round),index("competition_review_scope_idx").on(t.programId,t.judgeId)]);
 export const competitionMessages = pgTable("competition_messages", {
+  automationRevision: integer("automation_revision"),
+  automationProgramRevision: integer("automation_program_revision"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  firstAttemptAt: timestamp("first_attempt_at",{withTimezone:true}),
   id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
   to: text("recipient").notNull(), subject: text("subject").notNull(), text: text("body").notNull(), status: text("status").notNull().default("draft"),
   error: text("error"), sentAt: timestamp("sent_at",{withTimezone:true}), updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("competition_message_queue_idx").on(t.programId,t.updatedAt,t.id)]);
+
+/** An editable private plan is separate from an organizer's explicit approval. */
+export const competitionAutomations = pgTable("competition_automations", {
+  programId: text("program_id").primaryKey().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  document: jsonb("document").$type<import("../data/competitionAutomation.ts").AutomationDocument>().notNull(),
+  revision: integer("revision").notNull().default(1),
+  history: jsonb("history").$type<import("../data/competitions.ts").Version<import("../data/competitionAutomation.ts").AutomationDocument>[]>().notNull().default([]),
+  enabled: boolean("enabled").notNull().default(false),
+  approvedRevision: integer("approved_revision"),
+  approvedProgramRevision: integer("approved_program_revision"),
+  approvedAt: timestamp("approved_at",{withTimezone:true}),
+  approvedBy: text("approved_by"),
+  queuedAt: timestamp("queued_at",{withTimezone:true}),
+  leaseToken: text("lease_token"),
+  leaseUntil: timestamp("lease_until",{withTimezone:true}),
+  lastRunAt: timestamp("last_run_at",{withTimezone:true}),
+  lastError: text("last_error"),
+  lastResult: jsonb("last_result").$type<import("../data/competitionAutomation.ts").AutomationResult>(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("competition_automation_due_idx").on(t.enabled,t.lastRunAt)]);

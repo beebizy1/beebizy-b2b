@@ -26,7 +26,7 @@ export {
   saveCompetitionSurveyDraft,
 } from "./competitionSurveys.ts";
 import { asc, desc } from "drizzle-orm";
-import { and, eq, isNull, sql, inArray, or, lt } from "drizzle-orm";
+import { and, eq, isNull, sql, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   competitionConfigSchema,
@@ -57,7 +57,12 @@ import {
   competitionReviews as reviews,
   competitionMessages as messages,
 } from "./schema.ts";
-import { sendEmail } from "./notify.ts";
+import { deliverCompetitionMessage as deliverMessage } from "./competitionDelivery.ts";
+import {
+  automationAuthoritySql,
+  type AutomationAuthority,
+} from "./competitionAutomationStore.ts";
+import { wakeCompetitionAutomation } from "./competitionAutomationJobs.ts";
 
 const revision = z.number().int().min(1).max(2_000_000_000);
 export async function listCompetitions(ctx: RequestContext) {
@@ -347,40 +352,6 @@ export async function saveCompetitionEntry(
         409,
       );
 }
-async function deliverMessage(messageId: string) {
-  const [claimed] = await db
-    .update(messages)
-    .set({ status: "sending", updatedAt: new Date(), error: null })
-    .where(
-      and(
-        eq(messages.id, messageId),
-        or(
-          inArray(messages.status, ["draft", "failed"]),
-          and(
-            eq(messages.status, "sending"),
-            lt(messages.updatedAt, new Date(Date.now() - 300000)),
-          ),
-        ),
-      ),
-    )
-    .returning();
-  if (!claimed) return;
-  const outcome = await sendEmail({
-    to: claimed.to,
-    subject: claimed.subject,
-    text: claimed.text,
-    idempotencyKey: `competition-${claimed.id}`,
-  });
-  await db
-    .update(messages)
-    .set({
-      status: outcome.status === "sent" ? "sent" : "failed",
-      error: outcome.status === "sent" ? null : outcome.reason,
-      sentAt: outcome.status === "sent" ? new Date() : null,
-      updatedAt: new Date(),
-    })
-    .where(eq(messages.id, claimed.id));
-}
 export async function submitCompetitionEntry(
   entryId: string,
   access: string,
@@ -418,6 +389,7 @@ export async function submitCompetitionEntry(
           .returning()
       )[0];
   if (!saved) error("Save your latest application before submitting.", 409);
+  if (!row.submittedAt) await wakeCompetitionAutomation(p.id);
   if (p.config.confirmationsEnabled) {
     const messageId = `submission-${entryId}`;
     await db
@@ -529,17 +501,21 @@ export async function revokeCompetitionJudge(
         inArray(messages.status, ["draft", "failed"]),
       ),
     );
+  await wakeCompetitionAutomation(programId);
 }
 export async function assignCompetitionReview(
   ctx: RequestContext,
   programId: string,
   raw: unknown,
+  authority?: AutomationAuthority,
 ) {
   manage(ctx);
   const input = z
     .object({ entryId: z.string(), judgeId: z.string(), round: roundSchema })
     .strict()
     .parse(raw);
+  if (authority && authority.programId !== programId)
+    error("The workflow does not belong to this competition.", 403);
   await competition(ctx, programId);
   const [e] = await db
     .select()
@@ -568,13 +544,14 @@ export async function assignCompetitionReview(
   if (input.round === "live" && !["finalist", "winner"].includes(e.decision))
     error("Only approved finalists can enter live judging.");
   await db.execute(sql`with locked as (
-  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and workspace_id=${ctx.workspaceId} returning id,config
+  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and workspace_id=${ctx.workspaceId} and ${authority ? automationAuthoritySql(authority) : sql`true`} returning id,config
  ) insert into competition_reviews(id,program_id,entry_id,judge_id,round,rubric,document)
  select ${id()},locked.id,e.id,j.id,${input.round},locked.config->${input.round === "virtual" ? "virtualRubric" : "liveRubric"},${JSON.stringify({ scores: {}, feedback: "", privateNotes: "", conflict: false })}::jsonb
  from locked join competition_entries e on e.program_id=locked.id and e.id=${input.entryId}
  join competition_judges j on j.program_id=locked.id and j.id=${input.judgeId}
  where e.submitted_at is not null and j.active=true and j.rounds ? ${input.round} and not(j.conflicts ? e.id) and lower(j.email)<>lower(e.email)
- and (${input.round}='virtual' or e.decision in ('finalist','winner')) on conflict do nothing`);
+ and (${input.round}='virtual' or e.decision in ('finalist','winner'))
+ and ${authority ? sql`nullif(locked.config->>${input.round === "virtual" ? "virtualStartsAt" : "liveStartsAt"},'')::timestamptz<=clock_timestamp() and nullif(locked.config->>${input.round === "virtual" ? "virtualEndsAt" : "liveEndsAt"},'')::timestamptz>clock_timestamp()` : sql`true`} on conflict do nothing`);
   const [existing] = await db
     .select()
     .from(reviews)
@@ -727,6 +704,7 @@ export async function saveCompetitionReview(
       ),
     )
     .returning();
+  if (saved && input.submit) await wakeCompetitionAutomation(p.id);
   return saved
     ? review(saved)
     : error(
@@ -786,6 +764,8 @@ export async function updateCompetitionEntry(
       ),
     )
     .returning();
+  if (saved && patch.decision && patch.decision !== row.decision)
+    await wakeCompetitionAutomation(programId);
   return saved
     ? entry(saved)
     : error(
