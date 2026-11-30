@@ -68,16 +68,37 @@ export default function Setup({
         />
         <Panel>
           <PanelHeader
-            title="Make it yours"
-            description="Start with the basics. Suggested questions and criteria are editable drafts, not an approved SCU rubric."
+            title={
+              tab === "Basics"
+                ? "Competition details"
+                : tab === "Schedule"
+                  ? "Set the rhythm"
+                  : tab === "Questions"
+                    ? "What should founders share?"
+                    : tab === "Rubrics"
+                      ? "Define a fair scorecard"
+                      : "Guide every participant"
+            }
+            description={
+              tab === "Basics"
+                ? "Give your competition a name, a home and a clear introduction."
+                : tab === "Schedule"
+                  ? "Choose when applications and judging are open. You can plan before dates are confirmed."
+                  : tab === "Questions"
+                    ? "Ask only what your team needs to understand each venture."
+                    : tab === "Rubrics"
+                      ? "Set the criteria and weights before judging begins. Starting criteria are editable examples."
+                      : "Write the instructions and next steps that founders and judges will see."
+            }
           />
-          <div className="flex flex-wrap gap-2 border-b border-hairline p-4">
+          <div className="comp-settings-tabs">
             {["Basics", "Schedule", "Questions", "Rubrics", "Instructions"].map(
               (t) => (
                 <Button
                   key={t}
                   size="sm"
-                  variant={t === tab ? "default" : "ghost"}
+                  variant="ghost"
+                  aria-current={t === tab ? "page" : undefined}
                   onClick={() => setTab(t)}
                 >
                   {t}

@@ -4,6 +4,8 @@ Open **Pitch competitions** in your organization's Studio menu. An organization 
 
 ## 1. Set up
 
+Your competition opens on **Overview**, with its current next step, submission/review counts and the three participant roles. The horizontal navigation opens Setup, Applications, Judges, Automation, Messages and Awards.
+
 Create a competition with a name everyone will recognize. In **Setup**, add your organization, application instructions and questions, then review the virtual and live judging criteria. The starting criteria are examples, not an official SCU rubric.
 
 Choose your time zone and opening/closing dates when you know them. You can build everything before choosing dates. Publishing requires submission dates. The live competition date is optional; once entered, Beebizy shows the target for releasing results seven days earlier.
@@ -14,7 +16,7 @@ Application questions lock after the first application is started. Each round's 
 
 ## 2. Collect applications
 
-Founders open the application link, enter their name and email, and receive a private application link on screen. They should copy and keep it. Their complete draft saves automatically, and **Submit application** is a separate final step. Submitted answers are locked.
+Founders open the application link, enter their name and email, and receive a private application link on screen. They should copy and keep it. They move through **Your details**, **Your pitch**, and **Review & submit**. Their complete draft saves automatically across all steps. The final review shows every answer before a separate submission confirmation. Submitted answers are locked and appear in a readable summary; released results and next steps are shown above it.
 
 Videos and pitch decks currently use shareable HTTPS links. Ask founders to check their video/deck sharing permissions so the judges can open them.
 
@@ -24,7 +26,7 @@ The on-screen confirmation is configurable. You can also enable submission confi
 
 In **Judges**, add each judge, choose virtual, live or both, and record known conflicts. Copy the private judge link or review the prepared invitation in **Messages**. Adding a judge prepares an invitation; it does not send one.
 
-Assign submitted applications. Live assignments are limited to approved finalists and winners. Judges see only their own assigned pitches and scorecards. They can save unfinished scores, submit a complete review, or declare a conflict. They cannot see other judges' scores. Revoking a judge's link stops access; reissuing it invalidates the old link.
+Assign submitted applications. Live assignments are limited to approved finalists and winners. Judges see only their own assigned pitches and scorecards. They can save unfinished scores, submit a complete review, or declare a conflict. Their assigned-pitch list stays beside the workspace. **Read the pitch** shows application answers and material links; **Your scorecard** provides a keyboard-accessible 1-to-5 choice for each criterion and a draft weighted total. Constructive feedback and private organizer notes are separated. They cannot see other judges' scores. Revoking a judge's link stops access; reissuing it invalidates the old link.
 
 Set the review window in Setup before judging begins. The seven-day helper is optional. For live judging, set a live review window that covers the competition.
 

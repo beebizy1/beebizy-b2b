@@ -337,6 +337,7 @@ export interface FounderCompetitionPortal {
 export interface JudgeCompetitionPortal {
   surveyDraft: CompetitionSurveyDraft;
   judge: Omit<CompetitionJudge, "email">;
+  organization?: string;
   title: string;
   timeZone: string;
   questions: CompetitionConfig["questions"];

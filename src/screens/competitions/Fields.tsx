@@ -100,10 +100,7 @@ export function DraftBar<T>({
   restore?: (doc: T) => void;
 }) {
   return (
-    <div
-      className="space-y-3 rounded-xl border border-hairline bg-muted/30 p-3"
-      aria-live="polite"
-    >
+    <div className="comp-save-bar space-y-3" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium">
           {state.status === "saving"
@@ -166,27 +163,30 @@ export function DraftBar<T>({
         <p className="text-sm text-destructive">{state.error}</p>
       ) : null}
       {history.length && restore ? (
-        <label className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-          Previous versions
-          <select
-            aria-label="Restore a previous draft version"
-            className={inputClass + " max-w-xs"}
-            value=""
-            onChange={(e) => {
-              const v = history.find(
-                (v) => String(v.revision) === e.target.value,
-              );
-              if (v) restore(v.document);
-            }}
-          >
-            <option value="">Choose a version to restore</option>
-            {history.map((v) => (
-              <option key={v.revision} value={v.revision}>
-                Version {v.revision} · {new Date(v.savedAt).toLocaleString()}
-              </option>
-            ))}
-          </select>
-        </label>
+        <details>
+          <summary>Version history</summary>
+          <label className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            Previous versions
+            <select
+              aria-label="Restore a previous draft version"
+              className={inputClass + " max-w-xs"}
+              value=""
+              onChange={(e) => {
+                const v = history.find(
+                  (v) => String(v.revision) === e.target.value,
+                );
+                if (v) restore(v.document);
+              }}
+            >
+              <option value="">Choose a version to restore</option>
+              {history.map((v) => (
+                <option key={v.revision} value={v.revision}>
+                  Version {v.revision} · {new Date(v.savedAt).toLocaleString()}
+                </option>
+              ))}
+            </select>
+          </label>
+        </details>
       ) : null}
     </div>
   );

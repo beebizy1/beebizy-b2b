@@ -2,10 +2,20 @@ import { useState } from "react";
 import { Copy } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/primitives";
 import { usePrivateEditorDraft } from "@/hooks/usePrivateEditorDraft";
-import type { CompetitionSnapshot, CompetitionRound } from "@/data/competitions";
-import { Field, Toggle, ExternalLink, inputClass, EditorDraftStatus } from "./Fields";
+import type {
+  CompetitionSnapshot,
+  CompetitionRound,
+} from "@/data/competitions";
+import {
+  Field,
+  Toggle,
+  ExternalLink,
+  inputClass,
+  EditorDraftStatus,
+} from "./Fields";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
+import { CompetitionConfirmation } from "./CompetitionLayout";
 export default function Judges({
   snapshot: s,
   busy,
@@ -43,18 +53,24 @@ export default function Judges({
   const setConflicts = (v: string[]) =>
     recovery.setDraft({ ...draft, conflicts: JSON.stringify(v) });
   const [link, setLink] = useState("");
+  const [revoke, setRevoke] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const [entry, setEntry] = useState("");
   const [judge, setJudge] = useState("");
   const [round, setRound] = useState<CompetitionRound>("virtual");
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+    <div className="comp-judges-layout">
       <Panel>
         <PanelHeader
           title="Invite a judge"
           description="Create a private link and an invitation draft. Review and send it in Messages."
         />
         <div className="space-y-4 p-5">
-          <EditorDraftStatus state={recovery.state} recovery={recovery.recovery}/>
+          <EditorDraftStatus
+            state={recovery.state}
+            recovery={recovery.recovery}
+          />
           <Field label="Judge name" value={name} onChange={setName} />
           <Field
             label="Judge email"
@@ -113,10 +129,20 @@ export default function Judges({
           </Button>
           {link ? (
             <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/10 p-4">
-              <p className="break-all text-xs">{link}</p>
+              <p className="text-sm font-semibold">
+                Your private judge link is ready.
+              </p>
+              <details>
+                <summary className="cursor-pointer text-xs">
+                  View the link address
+                </summary>
+                <p className="mt-2 break-all text-xs">{link}</p>
+              </details>
               <Button
                 variant="outline"
-                onClick={() => void navigator.clipboard.writeText(link)}
+                onClick={() =>
+                  void act(() => navigator.clipboard.writeText(link))
+                }
               >
                 <Copy className="mr-2 size-4" />
                 Copy private judge link
@@ -232,12 +258,7 @@ export default function Judges({
                     <Button
                       variant="outline"
                       disabled={busy}
-                      onClick={() => {
-                        if (
-                          confirm(`Revoke ${j.name}'s private review access?`)
-                        )
-                          void act(() => repo.revokeJudge(s.program.id, j.id));
-                      }}
+                      onClick={() => setRevoke({ id: j.id, name: j.name })}
                     >
                       Revoke access
                     </Button>
@@ -266,6 +287,18 @@ export default function Judges({
           )}
         </div>
       </Panel>
+      <CompetitionConfirmation
+        open={!!revoke}
+        onClose={() => setRevoke(null)}
+        title={
+          revoke ? `Revoke ${revoke.name}'s access?` : "Revoke judge access?"
+        }
+        description="Their private judging link will stop working. Submitted reviews stay on record. You can create a replacement link later."
+        action="Revoke judge access"
+        onConfirm={() => {
+          if (revoke) void act(() => repo.revokeJudge(s.program.id, revoke.id));
+        }}
+      />
     </div>
   );
 }

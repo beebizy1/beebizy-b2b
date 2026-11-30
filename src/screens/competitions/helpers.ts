@@ -13,3 +13,7 @@ export function downloadText(
 }
 export function dateInput(value:string,timeZone=localTimeZone()){if(!value||!Number.isFinite(Date.parse(value)))return "";return toDateTimeLocalInputInZone(value,timeZone);}
 export function dateValue(value:string,timeZone=localTimeZone()){return value?fromDateTimeLocalInputInZone(value,timeZone)??"":"";}
+
+export function accessToken() {
+  return new URLSearchParams(location.hash.slice(1)).get("access") ?? "";
+}
