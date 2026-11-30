@@ -7,6 +7,7 @@ import {
   entryDocumentRecoverySchema,
   entryDocumentSchema,
   reviewScore,
+  previewReviewScore,
   sameCompetitionRubric,
   competitionCsv,
   competitionHistory,
@@ -47,6 +48,33 @@ async function applicant(
   return { e, grant };
 }
 describe("competition program workflow", () => {
+  it("previews a complete draft score without counting it as a submitted result", () => {
+    const rubric = newCompetition("Preview QA").virtualRubric;
+    const scores = Object.fromEntries(
+      rubric.map((c, i) => [c.id, i === 1 ? 5 : 4]),
+    );
+    const draft = {
+      rubric,
+      document: { scores, conflict: false },
+      submittedAt: null,
+    };
+    expect(previewReviewScore(draft)).toBe(85);
+    expect(reviewScore(draft)).toBeNull();
+    expect(reviewScore({ ...draft, submittedAt: "2026-11-29T20:00:00Z" })).toBe(
+      85,
+    );
+    const incomplete = Object.fromEntries(Object.entries(scores).slice(1));
+    expect(
+      previewReviewScore({
+        ...draft,
+        document: { scores: incomplete, conflict: false },
+      }),
+    ).toBeNull();
+    expect(
+      previewReviewScore({ ...draft, document: { scores, conflict: true } }),
+    ).toBeNull();
+  });
+
   it("conceals unreleased results and organizer award history on every founder mutation response", async () => {
     const p = await ready();
     const { e, grant } = await applicant(p, "privacy@example.invalid");

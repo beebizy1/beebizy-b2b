@@ -584,18 +584,24 @@ export function isWindowOpen(
 export function rubricFor(config: CompetitionConfig, round: CompetitionRound) {
   return round === "virtual" ? config.virtualRubric : config.liveRubric;
 }
-export function reviewScore(
-  review: Pick<CompetitionReview, "rubric" | "submittedAt"> & {
-    document: Pick<CompetitionReviewDocument, "scores" | "conflict">;
-  },
-): number | null {
+type Scorecard = Pick<CompetitionReview, "rubric"> & {
+  document: Pick<CompetitionReviewDocument, "scores" | "conflict">;
+};
+/** A judge-only draft calculation. It never makes an unfinished review count as submitted. */
+export function previewReviewScore(review: Scorecard): number | null {
   if (
-    !review.submittedAt ||
     review.document.conflict ||
-    review.rubric.some((c) => !Number.isInteger(review.document.scores[c.id]))
+    !review.rubric.length ||
+    review.rubric.some(
+      (c) =>
+        !Number.isInteger(review.document.scores[c.id]) ||
+        review.document.scores[c.id] < 1 ||
+        review.document.scores[c.id] > 5,
+    )
   )
     return null;
   const weight = review.rubric.reduce((n, c) => n + c.weight, 0);
+  if (!Number.isFinite(weight) || weight <= 0) return null;
   return (
     Math.round(
       (10000 *
@@ -606,6 +612,11 @@ export function reviewScore(
         weight,
     ) / 100
   );
+}
+export function reviewScore(
+  review: Scorecard & Pick<CompetitionReview, "submittedAt">,
+): number | null {
+  return review.submittedAt ? previewReviewScore(review) : null;
 }
 export function entryMissing(
   config: CompetitionConfig,

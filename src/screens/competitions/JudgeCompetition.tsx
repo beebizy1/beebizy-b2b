@@ -16,7 +16,7 @@ import { useData } from "@/data/provider";
 import { useCompetitionDraft } from "@/hooks/useCompetitionDraft";
 import {
   reviewDocumentSchema,
-  reviewScore,
+  previewReviewScore,
   isWindowOpen,
   type JudgeCompetitionPortal,
   type CompetitionReview,
@@ -204,7 +204,7 @@ function JudgeReviewEditor({
     adapter.kind === "memory",
   );
   const d = edit.document;
-  const score = reviewScore({ ...r, document: d });
+  const score = previewReviewScore({ rubric: r.rubric, document: d });
   const scored = r.rubric.filter((c) => d.scores[c.id]).length;
   async function changeTab(next: "pitch" | "score") {
     setError("");
