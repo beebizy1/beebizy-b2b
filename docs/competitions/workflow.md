@@ -41,3 +41,8 @@ Known scope: uploaded videos/decks are supplied as permissioned HTTPS links. The
 The separate standards/correctness review caught and resolved stale controller backup writes, recovered-backup acknowledgement, submission-time editing, founder polling acknowledgement and write-response release boundaries. Regression tests cover remount success/failure, recovery-save-reload, private survey conflicts/sharing and founder mutation privacy. Final native SQL checks passed after migration 0106.
 
 November 29 hosting update: the user approved Pro at $20/month with spending controls; the existing Studio team is now active Pro and its soft block is cleared. A $1 additional-usage team budget has 50/75/100% notifications and production pause at 100%. Budget checks are periodic and are not an instantaneous hard cap. Carlin's existing deployment and original RSVP link were restored without deploying application changes. The competition feature is still not live: its staged deployment, deployed end-to-end verification and promotion remain to be completed separately.
+
+
+## Published checkpoint - November 29
+
+The hosting restriction was resolved and the competition platform is now live at `/app/competitions` on Studio deployment `dpl_9ZMtm23qB95S27BctMSQWDVXHkTf`, application commit `69991df3d5059399e27467448599810fa02e76e6`. Approved automatic assignments and deadline reminders are included. All 813 tests across 108 files and deployed founder, judge, private queue and scheduled-email checks passed. The isolated test workspace was removed; existing customer workflows remain off. Scope, verification and remaining boundaries: `release-2026-11-29.md`. The November 28 blocker above is historical.
