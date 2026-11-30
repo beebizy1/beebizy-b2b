@@ -5,7 +5,6 @@ import { Plus, Download, Trophy, ArrowRight, ArrowLeft } from "lucide-react";
 import {
   Panel,
   PanelHeader,
-  PageHeader,
   ErrorNotice,
   LoadingRows,
 } from "@/components/primitives";
@@ -19,9 +18,12 @@ import Judges from "./Judges";
 import Messages from "./Messages";
 import Awards from "./Awards";
 import Automation from "./Automation";
+import Overview from "./Overview";
+import { CompetitionIntro, OrganizationMark } from "./CompetitionLayout";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
 const sections = [
+  "Overview",
   "Setup",
   "Applications",
   "Judges",
@@ -45,10 +47,11 @@ export default function Competitions({ id }: { id?: string }) {
   if (id)
     return <CompetitionWorkspace key={`${adapter.cacheScope}:${id}`} id={id} />;
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div className="competition-experience comp-organizer space-y-6">
+      <CompetitionIntro
+        eyebrow="Competition workspace"
         title="Pitch competitions"
-        description="One home for applications, judges, results and awards."
+        description="From the first application to the final decision. Keep the whole competition in one place."
       />
       <Panel>
         <PanelHeader
@@ -76,14 +79,17 @@ export default function Competitions({ id }: { id?: string }) {
           }}
         >
           <Field label="Competition name" value={title} onChange={setTitle} />
-          <EditorDraftStatus
-            state={creation.state}
-            recovery={creation.recovery}
-          />
+
           <Button disabled={!title.trim() || busy}>
             <Plus className="mr-2 size-4" />
             {busy ? "Creating…" : "Create competition"}
           </Button>
+          <div className="sm:col-span-2">
+            <EditorDraftStatus
+              state={creation.state}
+              recovery={creation.recovery}
+            />
+          </div>
           {error ? (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -131,7 +137,7 @@ export default function Competitions({ id }: { id?: string }) {
 }
 function CompetitionWorkspace({ id }: { id: string }) {
   const adapter = useData();
-  const [section, setSection] = useState<(typeof sections)[number]>("Setup");
+  const [section, setSection] = useState<(typeof sections)[number]>("Overview");
   const [setupTab, setSetupTab] = useState<"Basics" | "Schedule">("Basics");
   const [exporting, setExporting] = useState(false);
   const query = useQuery({
@@ -166,7 +172,7 @@ function CompetitionWorkspace({ id }: { id: string }) {
       (r) => r.submittedAt && !r.conflict,
     ).length;
   return (
-    <div className="space-y-5">
+    <div className="competition-experience comp-organizer">
       <Link
         href="/app/competitions"
         className="inline-flex items-center gap-2 text-sm text-muted-foreground"
@@ -174,10 +180,17 @@ function CompetitionWorkspace({ id }: { id: string }) {
         <ArrowLeft className="size-4" />
         All competitions
       </Link>
-      <PageHeader
+      <CompetitionIntro
+        eyebrow={
+          snapshot.program.config.organization || "Competition workspace"
+        }
         title={snapshot.program.config.title}
         description={`${submitted} submitted ${submitted === 1 ? "pitch" : "pitches"} · ${completed}/${snapshot.reviews.length} reviews complete`}
-        actions={
+      >
+        <div className="flex flex-wrap items-center gap-5">
+          <OrganizationMark
+            organization={snapshot.program.config.organization}
+          />
           <Button
             variant="outline"
             disabled={exporting}
@@ -214,23 +227,46 @@ function CompetitionWorkspace({ id }: { id: string }) {
             <Download className="mr-2 size-4" />
             {exporting ? "Preparing CSV…" : "Export CSV"}
           </Button>
-        }
-      />
+        </div>
+      </CompetitionIntro>
       <div
-        className="flex flex-wrap gap-2"
+        className="comp-nav"
         role="tablist"
         aria-label="Competition sections"
+        onKeyDown={(event) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+            return;
+          event.preventDefault();
+          const current = sections.indexOf(section);
+          const next =
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? sections.length - 1
+                : (current +
+                    (event.key === "ArrowRight" ? 1 : -1) +
+                    sections.length) %
+                  sections.length;
+          setSection(sections[next]);
+          const tabs =
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              '[role="tab"]',
+            );
+          tabs[next]?.focus();
+        }}
       >
-        {sections.map((s, i) => (
-          <Button
+        {sections.map((s) => (
+          <button
             role="tab"
             aria-selected={s === section}
+            id={`competition-tab-${id}-${s}`}
+            aria-controls={`competition-panel-${id}`}
+            tabIndex={s === section ? 0 : -1}
             key={s}
-            variant={s === section ? "default" : "outline"}
             onClick={() => setSection(s)}
           >
-            {i + 1}. {s}
-          </Button>
+            {s}
+          </button>
         ))}
       </div>
       {error ? (
@@ -241,31 +277,42 @@ function CompetitionWorkspace({ id }: { id: string }) {
           {error}
         </p>
       ) : null}
-      {section === "Setup" ? (
-        <Setup
-          key={id}
-          snapshot={snapshot}
-          refetch={() => void query.refetch()}
-          initialTab={setupTab}
-        />
-      ) : section === "Applications" ? (
-        <Applications snapshot={snapshot} busy={busy} act={act} />
-      ) : section === "Judges" ? (
-        <Judges snapshot={snapshot} busy={busy} act={act} />
-      ) : section === "Messages" ? (
-        <Messages snapshot={snapshot} busy={busy} act={act} />
-      ) : section === "Awards" ? (
-        <Awards snapshot={snapshot} busy={busy} act={act} />
-      ) : (
-        <Automation
-          snapshot={snapshot}
-          refresh={() => void query.refetch()}
-          goTo={(destination) => {
-            if (destination === "Setup") setSetupTab("Schedule");
-            setSection(destination);
-          }}
-        />
-      )}
+      <div
+        className="comp-section-body"
+        key={section}
+        id={`competition-panel-${id}`}
+        role="tabpanel"
+        aria-labelledby={`competition-tab-${id}-${section}`}
+        tabIndex={0}
+      >
+        {section === "Overview" ? (
+          <Overview snapshot={snapshot} goTo={setSection} />
+        ) : section === "Setup" ? (
+          <Setup
+            key={id}
+            snapshot={snapshot}
+            refetch={() => void query.refetch()}
+            initialTab={setupTab}
+          />
+        ) : section === "Applications" ? (
+          <Applications snapshot={snapshot} busy={busy} act={act} />
+        ) : section === "Judges" ? (
+          <Judges snapshot={snapshot} busy={busy} act={act} />
+        ) : section === "Messages" ? (
+          <Messages snapshot={snapshot} busy={busy} act={act} />
+        ) : section === "Awards" ? (
+          <Awards snapshot={snapshot} busy={busy} act={act} />
+        ) : (
+          <Automation
+            snapshot={snapshot}
+            refresh={() => void query.refetch()}
+            goTo={(destination) => {
+              if (destination === "Setup") setSetupTab("Schedule");
+              setSection(destination);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

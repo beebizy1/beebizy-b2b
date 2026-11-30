@@ -175,7 +175,7 @@ function AutomationEditor({
                   ? "Queued"
                   : "On";
   return (
-    <div className="space-y-5">
+    <div className="comp-automation-layout">
       <Panel>
         <PanelHeader
           title="Let Beebizy handle the routine work"

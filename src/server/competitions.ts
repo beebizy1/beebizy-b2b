@@ -623,6 +623,7 @@ export async function judgeCompetitionPortal(
     surveyDraft: row.surveyDraft,
     judge: safe,
     title: p.config.title,
+    organization: p.config.organization,
     questions: p.config.questions,
     instructions: p.config.judgeInstructions,
     agenda: p.config.liveAgenda,

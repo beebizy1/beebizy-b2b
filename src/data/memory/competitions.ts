@@ -677,6 +677,7 @@ export const memoryCompetitions: CompetitionRepository = {
       surveyDraft: store.surveyDrafts[id] ?? emptyCompetitionSurvey(),
       judge: safe,
       title: s.program.config.title,
+      organization: s.program.config.organization,
       questions: s.program.config.questions,
       instructions: s.program.config.judgeInstructions,
       agenda: s.program.config.liveAgenda,
