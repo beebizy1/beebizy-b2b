@@ -105,7 +105,9 @@ export default function Overview({
           <div className="comp-metric-strip">
             <div>
               <strong>{entries.length}</strong>
-              <span>submitted pitches</span>
+              <span>
+                submitted {entries.length === 1 ? "pitch" : "pitches"}
+              </span>
             </div>
             <div>
               <strong>
@@ -116,7 +118,7 @@ export default function Overview({
             </div>
             <div>
               <strong>{released}</strong>
-              <span>results released</span>
+              <span>{released === 1 ? "result" : "results"} released</span>
             </div>
           </div>
         </section>
