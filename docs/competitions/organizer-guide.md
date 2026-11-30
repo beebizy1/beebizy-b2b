@@ -28,7 +28,19 @@ Assign submitted applications. Live assignments are limited to approved finalist
 
 Set the review window in Setup before judging begins. The seven-day helper is optional. For live judging, set a live review window that covers the competition.
 
-## 4. Choose results and communicate
+## 4. Let the workflow help
+
+Open **Automation**. Select the judges who should receive pitches, choose the number of reviews per pitch, and turn on automatic assignments if desired. Beebizy balances eligible judges during the judging window. Known conflicts, self-review and duplicate assignments are excluded.
+
+Choose **Prepare drafts for review** to keep reminder emails for your review in Messages. Alternatively, choose **Send approved reminders automatically**, read the exact template and recipient pool, and give explicit approval. Only selected judges with unfinished reviews receive the deadline reminder. Results and award payments remain your decision.
+
+Review the preview, check the approval box and choose **Approve and enable workflow**. Saving edits alone never activates them. Changed rules or competition settings require fresh approval. **Pause workflow** stops new work immediately; email already accepted by the provider cannot be recalled.
+
+New submissions wake the approved workflow. A private background check also runs about every 15 minutes while nobody has Studio open. **Check now** requests another check. Status shows its last completed result and anything that needs attention. Two unsuccessful automatic email attempts stop for review in Messages. Reminders prepared under earlier settings stay unchanged for manual review.
+
+In the isolated browser demo, Check now runs locally. No background service or email sending runs there.
+
+## 5. Choose results and communicate
 
 In **Applications**, compare virtual or live scores, review incomplete scorecards and ties, and choose finalists or winners yourself. Scores are weighted by your configured rubric; Beebizy does not automatically select winners.
 
@@ -36,7 +48,7 @@ Use **Release results and feedback** deliberately. Founders then see their own d
 
 In **Messages**, choose a template, replace its instructions, prepare recipient previews, select the messages you want, and approve the send. Send up to 50 reviewed messages at a time. Templates cover submission guidance, judging instructions/reminders, results, live welcome packets, slides, award forms and feedback requests. They do not automatically run on calendar dates.
 
-## 5. Finish the event
+## 6. Finish the event
 
 Add the organization's shared finalist slideshow and secure finance-form links in Setup. Released finalists can provide their finished slide link; released winners can open the finance form.
 

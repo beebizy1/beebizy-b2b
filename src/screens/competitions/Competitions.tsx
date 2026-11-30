@@ -18,12 +18,14 @@ import Applications from "./Applications";
 import Judges from "./Judges";
 import Messages from "./Messages";
 import Awards from "./Awards";
+import Automation from "./Automation";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
 const sections = [
   "Setup",
   "Applications",
   "Judges",
+  "Automation",
   "Messages",
   "Awards",
 ] as const;
@@ -130,6 +132,7 @@ export default function Competitions({ id }: { id?: string }) {
 function CompetitionWorkspace({ id }: { id: string }) {
   const adapter = useData();
   const [section, setSection] = useState<(typeof sections)[number]>("Setup");
+  const [setupTab, setSetupTab] = useState<"Basics" | "Schedule">("Basics");
   const [exporting, setExporting] = useState(false);
   const query = useQuery({
     queryKey: ["competition", adapter.cacheScope, id],
@@ -243,6 +246,7 @@ function CompetitionWorkspace({ id }: { id: string }) {
           key={id}
           snapshot={snapshot}
           refetch={() => void query.refetch()}
+          initialTab={setupTab}
         />
       ) : section === "Applications" ? (
         <Applications snapshot={snapshot} busy={busy} act={act} />
@@ -250,8 +254,17 @@ function CompetitionWorkspace({ id }: { id: string }) {
         <Judges snapshot={snapshot} busy={busy} act={act} />
       ) : section === "Messages" ? (
         <Messages snapshot={snapshot} busy={busy} act={act} />
-      ) : (
+      ) : section === "Awards" ? (
         <Awards snapshot={snapshot} busy={busy} act={act} />
+      ) : (
+        <Automation
+          snapshot={snapshot}
+          refresh={() => void query.refetch()}
+          goTo={(destination) => {
+            if (destination === "Setup") setSetupTab("Schedule");
+            setSection(destination);
+          }}
+        />
       )}
     </div>
   );

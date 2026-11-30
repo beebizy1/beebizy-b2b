@@ -24,6 +24,7 @@ export class CompetitionDraft<T> {
   private writer = crypto.randomUUID();
   private stopped = false;
   private recoveredRaw: string | null = null;
+  private incoming: DraftVersion<T> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(
     private key: string,
@@ -167,7 +168,39 @@ export class CompetitionDraft<T> {
       return false;
     } finally {
       this.saving = false;
+      if (this.incoming) {
+        const next = this.incoming;
+        this.incoming = undefined;
+        this.receiveSaved(next);
+      }
     }
+  }
+  /** Follow newer acknowledged records only when clean; never clear another writer's backup. */
+  receiveSaved(record: DraftVersion<T>) {
+    if (this.stopped || record.revision <= this.state.revision) return;
+    if (this.saving) {
+      this.incoming = structuredClone(record);
+      return;
+    }
+    if (this.state.dirty) {
+      if (this.state.status !== "conflict") {
+        this.state.status = "conflict";
+        this.state.error =
+          "The saved rules changed in another window. Your device draft is preserved; download it before loading the saved version.";
+        this.emit();
+      }
+      return;
+    }
+    if (this.state.status === "failed" || this.state.status === "conflict")
+      return;
+    this.sequence++;
+    this.state = {
+      ...structuredClone(record),
+      status: this.deviceOnly ? "device" : "saved",
+      error: null,
+      dirty: false,
+    };
+    this.emit();
   }
   loadSaved(record: DraftVersion<T>) {
     if (this.saving || this.stopped) return;

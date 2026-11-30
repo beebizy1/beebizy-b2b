@@ -18,13 +18,15 @@ import { useData } from "@/data/provider";
 export default function Setup({
   snapshot,
   refetch,
+  initialTab = "Basics",
 }: {
   snapshot: CompetitionSnapshot;
   refetch: () => void;
+  initialTab?: "Basics" | "Schedule";
 }) {
   const adapter = useData(),
     p = snapshot.program;
-  const [tab, setTab] = useState("Basics");
+  const [tab, setTab] = useState<string>(initialTab);
   const [copied, setCopied] = useState(false);
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [publicationError, setPublicationError] = useState("");

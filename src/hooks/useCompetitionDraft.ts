@@ -10,6 +10,7 @@ export function useCompetitionDraft<T>(
   save: (revision: number, document: T) => Promise<DraftVersion<T>>,
   parse: (value: unknown) => T,
   deviceOnly = false,
+  followServer = false,
 ) {
   const [state, setState] = useState<CompetitionDraftState<T>>({
     ...record,
@@ -40,6 +41,9 @@ export function useCompetitionDraft<T>(
       void controller.flush();
     return () => controller.stop();
   }, [controller]);
+  useEffect(() => {
+    if (followServer) controller.receiveSaved(record);
+  }, [controller, record, followServer]);
   return {
     state,
     current: () => controller.state,

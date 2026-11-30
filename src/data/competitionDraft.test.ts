@@ -17,6 +17,83 @@ const parse = (v: unknown) =>
   v as { text: string; nested: { answers: string[] } };
 const initial = { text: "old", nested: { answers: ["a", "b"] } };
 describe("competition draft recovery", () => {
+  it("follows a newer saved record when clean without clearing another writer's recovery", () => {
+    const s = storage();
+    const d = new CompetitionDraft(
+      "draft",
+      { document: initial, revision: 1 },
+      async (revision, document) => ({ document, revision: revision + 1 }),
+      s,
+      parse,
+      () => {},
+    );
+    const backup = JSON.stringify({
+      document: { ...initial, text: "Other device draft" },
+      baseRevision: 1,
+      writer: "other",
+      sequence: 1,
+    });
+    s.setItem("draft", backup);
+    d.receiveSaved({
+      document: { ...initial, text: "New saved rules" },
+      revision: 2,
+    });
+    expect(d.state.document.text).toBe("New saved rules");
+    expect(d.state.revision).toBe(2);
+    expect(s.getItem("draft")).toBe(backup);
+    d.stop();
+  });
+  it("preserves local edits as a visible conflict when another saved revision arrives", () => {
+    const s = storage();
+    const d = new CompetitionDraft(
+      "draft",
+      { document: initial, revision: 1 },
+      async (revision, document) => ({ document, revision: revision + 1 }),
+      s,
+      parse,
+      () => {},
+    );
+    d.update({ ...initial, text: "My unfinished rule" });
+    d.receiveSaved({
+      document: { ...initial, text: "Other saved rule" },
+      revision: 2,
+    });
+    expect(d.state.document.text).toBe("My unfinished rule");
+    expect(d.state.status).toBe("conflict");
+    expect(JSON.parse(s.getItem("draft")!).document.text).toBe(
+      "My unfinished rule",
+    );
+    d.stop();
+  });
+  it("adopts a newer query acknowledgement after an in-flight save finishes cleanly", async () => {
+    const s = storage();
+    let resolve!: (value: {
+      document: typeof initial;
+      revision: number;
+    }) => void;
+    const d = new CompetitionDraft(
+      "draft",
+      { document: initial, revision: 1 },
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+      s,
+      parse,
+      () => {},
+    );
+    d.update({ ...initial, text: "My save" });
+    const pending = d.flush();
+    d.receiveSaved({
+      document: { ...initial, text: "Latest server rule" },
+      revision: 3,
+    });
+    resolve({ document: { ...initial, text: "My save" }, revision: 2 });
+    await pending;
+    expect(d.state.document.text).toBe("Latest server rule");
+    expect(d.state.revision).toBe(3);
+    d.stop();
+  });
   it("acknowledges an unchanged recovered backup so the next reload does not falsely conflict", async () => {
     const s = storage();
     const save = async (revision: number, document: typeof initial) => ({
