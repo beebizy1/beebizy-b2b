@@ -722,6 +722,41 @@
       "when": 1795202015024,
       "tag": "0102_organization_workspace_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795923343857,
+      "tag": "0103_competition_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795924768519,
+      "tag": "0104_competition_policy_locks",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795927381184,
+      "tag": "0105_competition_queue_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795930054209,
+      "tag": "0106_competition_draft_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796008362659,
+      "tag": "0107_competition_automation",
+      "breakpoints": true
     }
   ]
 }

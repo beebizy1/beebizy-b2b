@@ -1,3 +1,6 @@
+import * as competitions from "../src/server/competitions.ts";
+import * as competitionAutomation from "../src/server/competitionAutomationStore.ts";
+import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/server/competitionAutomationJobs.ts";
 /**
  * The API.
  *
@@ -315,6 +318,28 @@ async function handleLead(request: Request): Promise<Response> {
  * than something guessable.
  */
 async function handlePublic(segments: string[], method: string, request: Request): Promise<Response | null> {
+  if (segments[0] === "public" && segments[1] === "competitions") {
+    const [, , role, id, action, child] = segments;
+    const access = request.headers.get("x-beebizy-pitch-access") ?? "";
+    if (role === "program" && id && !action) {
+      if (method === "GET") return json(await competitions.publicCompetition(id));
+      if (method === "POST") return json(await competitions.startCompetitionEntry(id, await readBody(request)), 201);
+    }
+    if (role === "founder" && id) {
+      if (!action && method === "GET") return json(await competitions.founderCompetitionPortal(id, access));
+      if (!action && method === "PUT") return json(await competitions.saveCompetitionEntry(id, access, await readBody(request)));
+      if (action === "submit" && method === "POST") return json(await competitions.submitCompetitionEntry(id, access, await readBody(request), new URL(request.url).origin));
+      if (action === "slides" && method === "PUT") return json(await competitions.saveCompetitionSlides(id, access, await readBody(request)));
+    }
+    if (role === "judge" && id) {
+      if (!action && method === "GET") return json(await competitions.judgeCompetitionPortal(id, access, new URL(request.url).searchParams.get("review")??undefined));
+      if (action === "reviews" && child && method === "PUT") return json(await competitions.saveCompetitionReview(id, access, child, await readBody(request)));
+    }
+    if ((role === "founder" || role === "judge") && id && action === "survey" && method === "PUT") return json(await competitions.saveCompetitionSurvey(role, id, access, await readBody(request)));
+    if ((role === "founder" || role === "judge") && id && action === "survey-draft" && method === "PUT") return json(await competitions.saveCompetitionSurveyDraft(role, id, access, await readBody(request)));
+    return json({ error: "This competition action is not available." }, 404);
+  }
+
   if (segments[0] === "public" && segments[1] === "bizy" && segments[2]) {
     const access = new URL(request.url).searchParams.get("access") ?? "";
     if (segments[3] === "draft" && !segments[4]) {
@@ -779,6 +804,28 @@ async function handleAuthed(
   requireScopedRoute(ctx, segments, method, body, url);
 
   switch (resource) {
+    case "competitions": {
+      if(a&&b==="automation"){
+        if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));
+        if(!c&&method==="PUT")return json(await competitionAutomation.saveCompetitionAutomation(ctx,a,body));
+        if(c==="approve"&&method==="POST"){await competitionAutomation.approveCompetitionAutomation(ctx,a,body);await wakeCompetitionAutomation(a);return json(await competitionAutomation.getCompetitionAutomation(ctx,a));}
+        if(c==="pause"&&method==="POST")return json(await competitionAutomation.pauseCompetitionAutomation(ctx,a));
+        if(c==="run"&&method==="POST")return json(await queueCompetitionAutomation(ctx,a));
+        return notFound();
+      }
+      if (!a && method === "GET") return json(await competitions.listCompetitions(ctx));
+      if (!a && method === "POST") return json(await competitions.createCompetition(ctx, body.title), 201);
+      if (a && !b && method === "GET") return json(await competitions.getCompetition(ctx, a,{workspaceOnly:true,entryId:url.searchParams.get("entryId")??undefined,reviewOffset:Number(url.searchParams.get("reviewOffset")??0),messagesOffset:url.searchParams.has("messagesOffset")?Number(url.searchParams.get("messagesOffset")):undefined}));
+      if (a && !b && method === "PUT") return json(await competitions.saveCompetition(ctx, a, body));
+      if (a && b === "judges" && !c && method === "POST") return json(await competitions.addCompetitionJudge(ctx, a, body, new URL(request.url).origin), 201);
+      if (a && b === "judges" && c && segments[4] === "revoke" && method === "POST") { await competitions.revokeCompetitionJudge(ctx, a, c); return json({ ok: true }); }
+      if (a && b === "reviews" && method === "POST") return json(await competitions.assignCompetitionReview(ctx, a, body), 201);
+      if (a && b === "entries" && !c && method === "GET") return json(await competitions.competitionEntriesPage(ctx,a,url.searchParams.get("offset")));
+      if (a && b === "entries" && c && method === "PATCH") return json(await competitions.updateCompetitionEntry(ctx, a, c, body));
+      if (a && b === "messages" && !c && method === "POST") return json(await competitions.draftCompetitionMessages(ctx, a, body));
+      if (a && b === "messages" && c === "send" && method === "POST") return json(await competitions.sendCompetitionMessages(ctx, a, body));
+      return notFound();
+    }
     case "me":
       {
         const scopedEvent = ctx.eventScopeId ? await repos.events.get(ctx, ctx.eventScopeId) : null;

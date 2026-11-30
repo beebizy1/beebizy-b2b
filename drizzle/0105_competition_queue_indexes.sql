@@ -1,0 +1,2 @@
+CREATE INDEX "competition_message_queue_idx" ON "competition_messages" USING btree ("program_id","updated_at","id");--> statement-breakpoint
+CREATE INDEX "competition_review_scope_idx" ON "competition_reviews" USING btree ("program_id","judge_id");

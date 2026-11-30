@@ -1920,3 +1920,73 @@ export const eventVendorRelations = relations(eventVendors, ({ one }) => ({
   event: one(events, { fields: [eventVendors.eventId], references: [events.id] }),
   vendor: one(vendors, { fields: [eventVendors.vendorId], references: [vendors.id] }),
 }));
+
+/* ----------------------------------------------- competition programs and reviews */
+export const competitionPrograms = pgTable("competition_programs", {
+  questionsLocked: boolean("questions_locked").notNull().default(false),
+  virtualRubricLocked: boolean("virtual_rubric_locked").notNull().default(false),
+  liveRubricLocked: boolean("live_rubric_locked").notNull().default(false),
+  id: id(), workspaceId: text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  publicToken: text("public_token").notNull().unique(),
+  config: jsonb("config").$type<import("../data/competitions.ts").CompetitionConfig>().notNull(),
+  revision: integer("revision").notNull().default(1),
+  history: jsonb("history").$type<import("../data/competitions.ts").Version<import("../data/competitions.ts").CompetitionConfig>[]>().notNull().default([]),
+  createdAt: createdAt(), updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("competition_program_workspace_idx").on(t.workspaceId)]);
+export const competitionEntries = pgTable("competition_entries", {
+  awardHistory: jsonb("award_history").$type<import("../data/competitions.ts").Version<import("../data/competitions.ts").CompetitionAward>[]>().notNull().default([]),
+  surveyDraft: jsonb("survey_draft").$type<import("../data/competitions.ts").CompetitionSurveyDraft>().notNull().default({revision:1,document:{text:""},history:[]}),
+  id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  email: text("email").notNull(), accessHash: text("access_hash").notNull(),
+  document: jsonb("document").$type<import("../data/competitions.ts").CompetitionEntryDocument>().notNull(),
+  revision: integer("revision").notNull().default(1), submittedAt: timestamp("submitted_at",{withTimezone:true}),
+  history: jsonb("history").$type<import("../data/competitions.ts").Version<import("../data/competitions.ts").CompetitionEntryDocument>[]>().notNull().default([]),
+  decision: text("decision").notNull().default("pending"), feedbackReleased: boolean("feedback_released").notNull().default(false),
+  award: jsonb("award").$type<import("../data/competitions.ts").CompetitionAward>().notNull(), survey: text("survey").notNull().default(""),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[uniqueIndex("competition_entry_email_idx").on(t.programId,t.email)]);
+export const competitionJudges = pgTable("competition_judges", {
+  surveyDraft: jsonb("survey_draft").$type<import("../data/competitions.ts").CompetitionSurveyDraft>().notNull().default({revision:1,document:{text:""},history:[]}),
+  id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  name: text("name").notNull(), email: text("email").notNull(), accessHash: text("access_hash").notNull(),
+  rounds: jsonb("rounds").$type<import("../data/competitions.ts").CompetitionRound[]>().notNull(),
+  conflicts: jsonb("conflicts").$type<string[]>().notNull().default([]), active: boolean("active").notNull().default(true), survey: text("survey").notNull().default(""),
+},t=>[uniqueIndex("competition_judge_email_idx").on(t.programId,t.email)]);
+export const competitionReviews = pgTable("competition_reviews", {
+  id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  entryId: text("entry_id").notNull().references(()=>competitionEntries.id,{onDelete:"cascade"}), judgeId: text("judge_id").notNull().references(()=>competitionJudges.id,{onDelete:"cascade"}),
+  round: text("round").notNull(), rubric: jsonb("rubric").$type<import("../data/competitions.ts").Criterion[]>().notNull(),
+  document: jsonb("document").$type<import("../data/competitions.ts").CompetitionReviewDocument>().notNull(),
+  revision: integer("revision").notNull().default(1), submittedAt: timestamp("submitted_at",{withTimezone:true}),
+  history: jsonb("history").$type<import("../data/competitions.ts").Version<import("../data/competitions.ts").CompetitionReviewDocument>[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[uniqueIndex("competition_review_assignment_idx").on(t.entryId,t.judgeId,t.round),index("competition_review_scope_idx").on(t.programId,t.judgeId)]);
+export const competitionMessages = pgTable("competition_messages", {
+  automationRevision: integer("automation_revision"),
+  automationProgramRevision: integer("automation_program_revision"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  firstAttemptAt: timestamp("first_attempt_at",{withTimezone:true}),
+  id: id(), programId: text("program_id").notNull().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  to: text("recipient").notNull(), subject: text("subject").notNull(), text: text("body").notNull(), status: text("status").notNull().default("draft"),
+  error: text("error"), sentAt: timestamp("sent_at",{withTimezone:true}), updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("competition_message_queue_idx").on(t.programId,t.updatedAt,t.id)]);
+
+/** An editable private plan is separate from an organizer's explicit approval. */
+export const competitionAutomations = pgTable("competition_automations", {
+  programId: text("program_id").primaryKey().references(()=>competitionPrograms.id,{onDelete:"cascade"}),
+  document: jsonb("document").$type<import("../data/competitionAutomation.ts").AutomationDocument>().notNull(),
+  revision: integer("revision").notNull().default(1),
+  history: jsonb("history").$type<import("../data/competitions.ts").Version<import("../data/competitionAutomation.ts").AutomationDocument>[]>().notNull().default([]),
+  enabled: boolean("enabled").notNull().default(false),
+  approvedRevision: integer("approved_revision"),
+  approvedProgramRevision: integer("approved_program_revision"),
+  approvedAt: timestamp("approved_at",{withTimezone:true}),
+  approvedBy: text("approved_by"),
+  queuedAt: timestamp("queued_at",{withTimezone:true}),
+  leaseToken: text("lease_token"),
+  leaseUntil: timestamp("lease_until",{withTimezone:true}),
+  lastRunAt: timestamp("last_run_at",{withTimezone:true}),
+  lastError: text("last_error"),
+  lastResult: jsonb("last_result").$type<import("../data/competitionAutomation.ts").AutomationResult>(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("competition_automation_due_idx").on(t.enabled,t.lastRunAt)]);

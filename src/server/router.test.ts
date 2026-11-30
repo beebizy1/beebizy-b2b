@@ -1,3 +1,6 @@
+vi.mock("./competitions",()=>Object.fromEntries(["listCompetitions","createCompetition","getCompetition","competitionEntriesPage","saveCompetition","publicCompetition","startCompetitionEntry","founderCompetitionPortal","saveCompetitionEntry","submitCompetitionEntry","saveCompetitionSlides","addCompetitionJudge","revokeCompetitionJudge","assignCompetitionReview","judgeCompetitionPortal","saveCompetitionReview","updateCompetitionEntry","draftCompetitionMessages","sendCompetitionMessages","saveCompetitionSurvey","saveCompetitionSurveyDraft"].map(name=>[name,vi.fn()])));
+vi.mock("./competitionAutomationStore",()=>Object.fromEntries(["getCompetitionAutomation","saveCompetitionAutomation","approveCompetitionAutomation","pauseCompetitionAutomation"].map(name=>[name,vi.fn()])));
+vi.mock("./competitionAutomationJobs",()=>({queueCompetitionAutomation:vi.fn(),wakeCompetitionAutomation:vi.fn()}));
 import { describe, expect, it, vi } from "vitest";
 import { emptyEventOperations } from "../data/eventOperations";
 vi.mock("./eventOperations", () => ({ addEventSizeQuestion: vi.fn(), getEventOperations: vi.fn(), saveEventOperations: vi.fn(), eventOperationsFinancials: vi.fn(), readEventOperations: vi.fn().mockResolvedValue({ document: { apparel: { questionIds: [], cutoffAt: null } } }) }));
@@ -1642,4 +1645,35 @@ describe("guided size setup endpoint", () => {
     expect(addEventSizeQuestion).toHaveBeenCalledWith(owner, "guide-event", { kind: "shirt", expectedRevision: 2 });
     expect(await response.json()).toMatchObject({ snapshot: { revision: 3 } });
   });
+});
+
+
+describe("competition API boundaries",()=>{
+ it("routes workflow approval with organizer scope and excludes event-only collaborators",async()=>{
+  const service=await import("./competitionAutomationStore");const jobs=await import("./competitionAutomationJobs");const context={userId:"owner",workspaceId:"company",role:"owner" as const,email:null};vi.mocked(authorize).mockResolvedValue(context);vi.mocked(service.getCompetitionAutomation).mockResolvedValue({enabled:true} as never);
+  const body={revision:3,programRevision:7,consent:true};const request=()=>new Request("http://localhost/api/competitions/program/automation/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  expect((await handleRequest(request())).status).toBe(200);expect(service.approveCompetitionAutomation).toHaveBeenCalledWith(context,"program",body);expect(jobs.wakeCompetitionAutomation).toHaveBeenCalledWith("program");
+  vi.mocked(authorize).mockResolvedValue({...context,eventScopeId:"only-event"});expect((await handleRequest(request())).status).toBe(403);
+ });
+ it("derives organizer workspace scope from authentication and excludes event-only seats",async()=>{
+  const service=await import("./competitions");
+  const context={userId:"organizer",workspaceId:"competition-workspace",role:"owner" as const,email:"owner@example.invalid"};
+  vi.mocked(authorize).mockResolvedValue(context);vi.mocked(service.listCompetitions).mockResolvedValue([]);
+  expect((await handleRequest(new Request("http://localhost/api/competitions"))).status).toBe(200);
+  expect(service.listCompetitions).toHaveBeenCalledWith(context);
+  vi.mocked(authorize).mockResolvedValue({...context,eventScopeId:"event-only"});
+  expect((await handleRequest(new Request("http://localhost/api/competitions"))).status).toBe(403);
+ });
+ it("passes private grants in headers rather than trusting supplied user/workspace IDs",async()=>{
+  const service=await import("./competitions");vi.mocked(authorize).mockClear();
+  vi.mocked(service.founderCompetitionPortal).mockRejectedValue(new HttpError(404,"Private link not valid"));
+  const response=await handleRequest(new Request("http://localhost/api/public/competitions/founder/entry-1?workspaceId=other",{headers:{"x-beebizy-pitch-access":"opaque-private-token"}}));
+  expect(response.status).toBe(404);expect(service.founderCompetitionPortal).toHaveBeenCalledWith("entry-1","opaque-private-token");expect(authorize).not.toHaveBeenCalled();
+ });
+ it("routes explicit judge submission to the grant-scoped review handler",async()=>{
+  const service=await import("./competitions");vi.mocked(service.saveCompetitionReview).mockRejectedValue(new HttpError(409,"Review closed"));
+  const body={revision:2,document:{scores:{},feedback:"",privateNotes:"",conflict:false},submit:true};
+  const response=await handleRequest(new Request("http://localhost/api/public/competitions/judge/judge-1/reviews/review-1",{method:"PUT",headers:{"content-type":"application/json","x-beebizy-pitch-access":"private"},body:JSON.stringify(body)}));
+  expect(response.status).toBe(409);expect(service.saveCompetitionReview).toHaveBeenCalledWith("judge-1","private","review-1",body);
+ });
 });

@@ -17,7 +17,9 @@
     "verify:db": "tsx scripts/verify-tenancy.ts",
     "verify:billing": "tsx scripts/verify-billing.ts",
     "verify:api": "tsx scripts/verify-api.ts",
-    "verify:fundraising": "tsx scripts/verify-fundraising.ts"
+    "verify:fundraising": "tsx scripts/verify-fundraising.ts",
+    "verify:competitions": "tsx scripts/verify-competitions.ts",
+    "verify:competition-automation": "tsx scripts/verify-competition-automation.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.49",

@@ -1,3 +1,4 @@
+import { competitionHttp } from "./competitions";
 /**
  * The `DataAdapter` implementation that talks to the API.
  *
@@ -260,6 +261,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
 
   return {
     kind: "postgres",
+    competitions: competitionHttp(client, publicRequest),
     cacheScope: options.cacheScope,
     eventOperations: {
       addSizeQuestion: (eventId, kind, expectedRevision) => client.post<SizeQuestionSetup>(`/events/${eventId}/operations/size-questions`, { kind, expectedRevision }),

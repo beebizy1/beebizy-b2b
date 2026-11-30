@@ -1,3 +1,9 @@
+import { lazy, Suspense } from "react";
+const Competitions = lazy(() => import("@/screens/competitions/Competitions"));
+const PublicCompetition = lazy(() => import("@/screens/competitions/PublicCompetition"));
+const FounderCompetition = lazy(() => import("@/screens/competitions/PublicCompetition").then(module=>({default:module.FounderCompetition})));
+const JudgeCompetition = lazy(() => import("@/screens/competitions/PublicCompetition").then(module=>({default:module.JudgeCompetition})));
+const competitionLoading = <div role="status" className="p-6 text-sm text-muted-foreground">Loading competition…</div>;
 /**
  * Routes and providers.
  *
@@ -133,6 +139,8 @@ function AppRoutes() {
           <Route path="/app" component={Today} />
           <Route path="/app/plan" component={AIPlanner} />
           <Route path="/app/calendar" component={CalendarView} />
+          <Route path="/app/competitions/:id">{params=><Suspense fallback={competitionLoading}><Competitions id={params.id}/></Suspense>}</Route>
+          <Route path="/app/competitions">{()=> <Suspense fallback={competitionLoading}><Competitions/></Suspense>}</Route>
           <Route path="/app/events">{() => <EventsIndex />}</Route>
           <Route path="/app/events/new">{() => <EventForm />}</Route>
           <Route path="/app/events/:id/edit">{(params) => <EventForm id={params.id} />}</Route>
@@ -207,6 +215,10 @@ function Routes() {
       <Route path="/billing/success" component={BillingSuccessPage} />
       <Route path="/signup" component={SignupPage} />
       <Route path="/signup/*" component={SignupPage} />
+
+      <Route path="/pitch/application/:id">{params=><Suspense fallback={competitionLoading}><FounderCompetition id={params.id}/></Suspense>}</Route>
+      <Route path="/pitch/judge/:id">{params=><Suspense fallback={competitionLoading}><JudgeCompetition id={params.id}/></Suspense>}</Route>
+      <Route path="/pitch/:token">{params=><Suspense fallback={competitionLoading}><PublicCompetition token={params.token}/></Suspense>}</Route>
 
       {/* Guest-facing pages for a shared event. No session required. */}
       <Route path="/e/:token/tickets">{(params) => <PublicTicketsPage token={params.token} />}</Route>
