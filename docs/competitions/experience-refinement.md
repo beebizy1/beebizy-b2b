@@ -1,6 +1,6 @@
 # Competition experience refinement
 
-Status: local implementation, not deployed. Branch `codex/competition-experience`, based on `2af0951abeb9bf4e0a25ebaecbde6def9e460fec`. The live Studio remains on `dpl_9ZMtm23qB95S27BctMSQWDVXHkTf`.
+Status: deployed November 30 after the user approved the frontend preview. Branch `codex/competition-experience`, based on `2af0951abeb9bf4e0a25ebaecbde6def9e460fec`. The live Studio remains on `dpl_9ZMtm23qB95S27BctMSQWDVXHkTf`.
 
 The user rejected the competition frontend while we were recording an SCU walkthrough. Refine the working product first, then record the complete founder-to-judging-to-results video. Preserve Beebizy's identity, use Santa Clara's existing logo when the configured organization is Santa Clara University, avoid combining competing accent palettes, and build all visuals in code.
 
@@ -42,3 +42,6 @@ Current IAB sample uses program `c1370433-930c-433c-843d-ebb6c2dcf90b`, titled B
 ## Release authorized - November 30
 
 The user approved the shown design and explicitly requested deployment plus a smooth narrated video from all three roles. The previous design-review hold is lifted. The complete suite now passes 814 tests across 108 files, typecheck, lint and build. Browser demo verification passed complete draft recovery, application review/confirmation/submission lock, private judge assignment, 85/100 weighted score, separate public feedback/private notes, scorecard confirmation/lock and explicit finalist release. Before release the founder saw no decision; after release only constructive feedback appeared. Actual local UI captures are retained in the video project's `assets/screens-v2` with a capture ledger. No external message or customer record was changed. Stage and verify the actual deployment before promotion, then finish the video using those observed states. Local capture uses native CUA `getScreenshot`; the alternative `tab.screenshot` disturbed transient page state and should not be used for these frames.
+
+
+Published release and completed verification: `release-2026-11-30.md`. Earlier design-review holds in this history are superseded by the explicit November 30 deploy-and-video request.
