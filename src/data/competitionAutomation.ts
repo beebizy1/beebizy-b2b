@@ -4,7 +4,7 @@ import {
   type CompetitionSnapshot,
   type CompetitionRound,
   type Version,
-} from "./competitions";
+} from "./competitions.ts";
 
 export const automationDocumentSchema = z
   .object({
