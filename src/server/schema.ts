@@ -1990,3 +1990,105 @@ export const competitionAutomations = pgTable("competition_automations", {
   lastResult: jsonb("last_result").$type<import("../data/competitionAutomation.ts").AutomationResult>(),
   updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("competition_automation_due_idx").on(t.enabled,t.lastRunAt)]);
+
+/** Public conference sessions never inherit internal Run of Show instructions. */
+export const eventSessions = pgTable("event_sessions", {
+  id: id(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  eventId: text("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  title: text("title").notNull(), description: text("description").notNull().default(""),
+  speaker: text("speaker").notNull().default(""), room: text("room").notNull().default(""), track: text("track").notNull().default(""),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  capacity: integer("capacity"), status: text("status").notNull().default("draft"),
+  streamUrl: text("stream_url").notNull().default(""),
+  revision: integer("revision").notNull().default(1),
+  createdAt: createdAt(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("event_sessions_agenda_idx").on(t.eventId,t.status,t.startsAt),
+  check("event_sessions_dates_check",sql`${t.endsAt} > ${t.startsAt}`),
+  check("event_sessions_capacity_check",sql`${t.capacity} is null or ${t.capacity} between 1 and 100000`),
+  check("event_sessions_status_check",sql`${t.status} in ('draft','published','cancelled')`)]);
+
+export const sessionRsvps = pgTable("session_rsvps", {
+  registrationId: text("registration_id").notNull().references(() => registrations.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull().references(() => eventSessions.id, { onDelete: "cascade" }),
+  selected: boolean("selected").notNull().default(true), revision: integer("revision").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({columns:[t.registrationId,t.sessionId]}),index("session_rsvps_capacity_idx").on(t.sessionId,t.selected)]);
+
+/** Portal and read-only calendar capabilities are independent and stored as hashes. */
+export const attendeeAgendaAccess = pgTable("attendee_agenda_access", {
+  id: id(), workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  eventId: text("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  registrationId: text("registration_id").notNull().references(() => registrations.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(), feedHash: text("feed_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at",{withTimezone:true}).notNull(), revokedAt: timestamp("revoked_at",{withTimezone:true}),
+  oauthNonceHash: text("oauth_nonce_hash"), oauthExpiresAt: timestamp("oauth_expires_at",{withTimezone:true}),
+  createdAt: createdAt(),
+},t=>[index("attendee_agenda_registration_idx").on(t.registrationId)]);
+
+/** Only this attendee's Beebizy-managed Google entries are written by this connector. */
+export const attendeeCalendarConnections = pgTable("attendee_calendar_connections", {
+  id: id(), workspaceId: text("workspace_id").notNull().references(() => workspaces.id,{onDelete:"cascade"}),
+  eventId: text("event_id").notNull().references(() => events.id,{onDelete:"cascade"}),
+  registrationId: text("registration_id").notNull().unique().references(() => registrations.id,{onDelete:"cascade"}),
+  googleEmail: text("google_email").notNull(), refreshTokenCiphertext: text("refresh_token_ciphertext").notNull(),
+  enabled: boolean("enabled").notNull().default(true), wantedRevision: integer("wanted_revision").notNull().default(1),
+  syncedRevision: integer("synced_revision").notNull().default(0),
+  leaseToken: text("lease_token"), leaseUntil: timestamp("lease_until",{withTimezone:true}),
+  lastSyncedAt: timestamp("last_synced_at",{withTimezone:true}), lastError: text("last_error"),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("attendee_calendar_dirty_idx").on(t.enabled,t.eventId,t.wantedRevision)]);
+
+/** Persistent throttles prevent schedule-link recovery becoming an email spam endpoint. */
+export const attendeeAgendaRequests = pgTable("attendee_agenda_requests", {
+  key: text("key").primaryKey(), windowAt: timestamp("window_at",{withTimezone:true}).notNull().defaultNow(),
+  attempts: integer("attempts").notNull().default(1),
+});
+
+export const conferenceContent = pgTable("conference_content", {
+  eventId:text("event_id").primaryKey().references(()=>events.id,{onDelete:"cascade"}),
+  workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  document:jsonb("document").$type<import("../data/conference.ts").ConferenceContent>().notNull(),
+  setupDraft:jsonb("setup_draft").$type<import("../data/conferenceSetup.ts").ConferenceSetupDraft>(),
+  publishedDocument:jsonb("published_document").$type<import("../data/conference.ts").ConferenceContent>(),
+  revision:integer("revision").notNull().default(1),publishedRevision:integer("published_revision"),
+  updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const conferenceAnnouncements = pgTable("conference_announcements", {
+  id:id(),eventId:text("event_id").notNull().references(()=>events.id,{onDelete:"cascade"}),
+  workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  title:text("title").notNull(),body:text("body").notNull(),
+  sessionId:text("session_id").references(()=>eventSessions.id,{onDelete:"cascade"}),
+  publishedAt:timestamp("published_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("conference_announcements_event_idx").on(t.eventId,t.publishedAt)]);
+export const conferenceAnnouncementRecipients = pgTable("conference_announcement_recipients", {
+  announcementId:text("announcement_id").notNull().references(()=>conferenceAnnouncements.id,{onDelete:"cascade"}),
+  registrationId:text("registration_id").notNull().references(()=>registrations.id,{onDelete:"cascade"}),
+  readAt:timestamp("read_at",{withTimezone:true}),
+},t=>[primaryKey({columns:[t.announcementId,t.registrationId]}),index("conference_announcement_unread_idx").on(t.registrationId,t.readAt)]);
+/** Draft feedback stays private and does not replace the submitted score until explicit submission. */
+export const conferenceRatings = pgTable("conference_ratings", {
+  registrationId:text("registration_id").notNull().references(()=>registrations.id,{onDelete:"cascade"}),
+  sessionId:text("session_id").notNull().references(()=>eventSessions.id,{onDelete:"cascade"}),
+  draft:jsonb("draft").$type<import("../data/registrationGuestDraft.ts").RegistrationGuestDraft>().notNull(),
+  draftRevision:bigint("draft_revision",{mode:"number"}).notNull(),
+  published:jsonb("published").$type<{sessionScore:number;speakerScore:number|null;comment:string}>(),
+  submittedAt:timestamp("submitted_at",{withTimezone:true}),
+},t=>[primaryKey({columns:[t.registrationId,t.sessionId]}),index("conference_ratings_session_idx").on(t.sessionId,t.submittedAt)]);
+
+export const attendeeCalendarEvents = pgTable("attendee_calendar_events", {
+  connectionId:text("connection_id").notNull().references(()=>attendeeCalendarConnections.id,{onDelete:"cascade"}),
+  sessionId:text("session_id").notNull().references(()=>eventSessions.id,{onDelete:"cascade"}),
+  generation:integer("generation").notNull().default(0),googleId:text("google_id").notNull(),
+  payloadHash:text("payload_hash"),active:boolean("active").notNull().default(false),
+},t=>[primaryKey({columns:[t.connectionId,t.sessionId]}),uniqueIndex("attendee_calendar_google_id_idx").on(t.connectionId,t.googleId)]);
+
+export const conferenceInvitations = pgTable("conference_invitations", {
+  id:id(),eventId:text("event_id").notNull().references(()=>events.id,{onDelete:"cascade"}),
+  registrationId:text("registration_id").notNull().references(()=>registrations.id,{onDelete:"cascade"}),
+  workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  to:text("to").notNull(),subject:text("subject").notNull(),bodyCiphertext:text("body_ciphertext").notNull(),
+  status:text("status").notNull().default("draft"),error:text("error"),
+  sentAt:timestamp("sent_at",{withTimezone:true}),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[uniqueIndex("conference_invitation_registration_idx").on(t.eventId,t.registrationId),check("conference_invitation_status_check",sql`${t.status} in ('draft','sending','sent','failed')`)]);
