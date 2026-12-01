@@ -1,0 +1,71 @@
+import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "./db.ts";
+import * as s from "./schema.ts";
+import { HttpError, type RequestContext } from "./auth.ts";
+import * as workflow from "./conferenceWorkflow.ts";
+import * as agenda from "./agendaStore.ts";
+import * as feedback from "./conferenceFeedback.ts";
+import { beginAttendeeGoogle, disconnectAttendeeGoogle, syncAttendeeGoogle } from "./attendeeGoogle.ts";
+import { safelyQueueAttendeeCalendars } from "./attendeeCalendarJobs.ts";
+import { attendeeCalendar } from "../data/attendeeAgenda.ts";
+
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","referrer-policy":"no-referrer","x-robots-tag":"noindex"}});
+const read=async(request:Request)=>{const raw=await request.text();if(raw.length>300000)throw new HttpError(413,"This draft is too large.");return raw?JSON.parse(raw):{};};
+export async function publicConferenceRequest(segments:string[],method:string,request:Request):Promise<Response|null> {
+  if(segments[0]!=='public'||segments[1]!=='agenda')return null;
+  const [, ,role,id,action,child]=segments,access=request.headers.get('x-beebizy-agenda-access')??'';
+  if(role==='events'&&id) {
+    if(!action&&method==='GET')return json(await agenda.publicEventAgenda(id));
+    if(action==='access'&&method==='POST'){const body=z.object({email:z.string()}).parse(await read(request));return json(await agenda.requestAgendaAccess(id,body.email,request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null));}
+  }
+  if(role==='feeds'&&id&&method==='GET')return new Response(await agenda.attendeeFeed(id.replace(/\.ics$/,'')),{headers:{"content-type":"text/calendar; charset=utf-8","cache-control":"private, no-store","referrer-policy":"no-referrer","x-robots-tag":"noindex","content-disposition":"inline; filename=my-agenda.ics"}});
+  if(role==='attendees'&&id) {
+    if(!action&&method==='GET')return json(await agenda.attendeePortal(id,access));
+    if(action==='choices'&&method==='PUT'){const body=z.object({sessionId:z.string().uuid(),selected:z.boolean()}).parse(await read(request));const result=await agenda.chooseAttendeeSession(id,access,body.sessionId,body.selected);await safelyQueueAttendeeCalendars(undefined,result.registrationId);return json(result.portal);}
+    if(action==='google'&&method==='POST') {
+      if(child==='connect')return json(await beginAttendeeGoogle(id,access));
+      if(child==='disconnect'){await disconnectAttendeeGoogle(id,access);return json(await agenda.attendeePortal(id,access));}
+      if(child==='sync'){
+        const {registration}=await agenda.authorizeAgendaAccess(id,access);
+        await db.update(s.attendeeCalendarConnections).set({wantedRevision:sql`${s.attendeeCalendarConnections.wantedRevision}+1`}).where(eq(s.attendeeCalendarConnections.registrationId,registration.id));
+        await db.update(s.attendeeCalendarEvents).set({payloadHash:null}).where(sql`${s.attendeeCalendarEvents.connectionId} in (select id from attendee_calendar_connections where registration_id=${registration.id})`);
+        await syncAttendeeGoogle(registration.id);return json(await agenda.attendeePortal(id,access));
+      }
+    }
+    if(action==='calendar'&&method==='GET'){const portal=await agenda.attendeePortal(id,access);return json({calendar:attendeeCalendar(portal.event,portal.attendee.id,portal.sessions,portal.choices)});}
+    if(action==='updates'&&method==='POST'){const body=z.object({ids:z.array(z.string().uuid()).max(100)}).parse(await read(request));await feedback.readConferenceAnnouncements(id,access,body.ids);return json({ok:true});}
+    if(action==='ratings'&&child) {
+      const sub=segments[6];
+      if(!sub&&method==='GET')return json(await feedback.getConferenceRatingDraft(id,access,child));
+      if(!sub&&method==='PUT')return json(await feedback.saveConferenceRatingDraft(id,access,child,await read(request)));
+      if(sub==='submit'&&method==='POST'){const body=z.object({revision:z.number()}).parse(await read(request));return json(await feedback.submitConferenceRating(id,access,child,body.revision));}
+    }
+  }
+  return json({error:"This conference action is not available."},404);
+}
+export async function authenticatedConferenceRequest(ctx:RequestContext,segments:string[],method:string,request:Request,rawBody:unknown):Promise<Response> {
+  const [,id,action,child]=segments;
+  if(!id&&method==='GET')return json(await workflow.listConferences(ctx));
+  if(!id&&method==='POST')return json(await workflow.createConference(ctx,rawBody),201);
+  if(id) {
+    if(!action&&method==='GET')return json(await workflow.conferenceWorkspace(ctx,id));
+    if(!action&&method==='PUT')return json(await workflow.saveConference(ctx,id,rawBody));
+    if(action==='publish'&&method==='POST'){const result=await workflow.publishConference(ctx,id,rawBody);await safelyQueueAttendeeCalendars(id);return json(result);}
+    if(action==='preview'&&method==='GET')return json(await workflow.previewConference(ctx,id));
+    if(action==='audience'&&method==='GET')return json(await workflow.conferenceAudience(ctx,id,Number(new URL(request.url).searchParams.get('offset')??0)));
+    if(action==='invitations'&&method==='POST')return json(await workflow.inviteConferenceAttendees(ctx,id,rawBody));
+    if(action==='updates') {
+      if(!child&&method==='GET')return json(await feedback.listConferenceAnnouncements(ctx,id));
+      if(child&&method==='PUT')return json(await feedback.publishConferenceAnnouncement(ctx,id,child,rawBody));
+    }
+    if(action==='ratings'&&method==='GET')return json(await feedback.conferenceRatingReport(ctx,id));
+    if(action==='content') {
+      if(!child&&method==='GET')return json(await workflow.conferenceContentRecord(ctx,id));
+      if(!child&&method==='PUT')return json(await workflow.saveConferenceContent(ctx,id,rawBody));
+      if(child==='publish'&&method==='POST'){await workflow.publishConference(ctx,id,rawBody);await safelyQueueAttendeeCalendars(id);return json(await workflow.conferenceContentRecord(ctx,id));}
+    }
+
+  }
+  return json({error:"This conference action is not available."},404);
+}

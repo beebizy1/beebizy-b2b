@@ -1,3 +1,4 @@
+import { conferenceHttp } from "../http/conference";
 import { memoryCompetitions } from "./competitions";
 /**
  * In-memory implementation of `DataAdapter`.
@@ -3001,6 +3002,7 @@ const registrationGuestDrafts = new Map<string, RegistrationGuestDraft>();
 export const memoryAdapter: DataAdapter = {
   kind: "memory",
   competitions: memoryCompetitions,
+  conferenceWorkflow: conferenceHttp({get:async()=>{throw new DataError("unavailable","Sign in to a live organization to manage conferences.");},post:async()=>{throw new DataError("unavailable","Publishing and invitations require a live organization.");},put:async()=>{throw new DataError("unavailable","Sign in to a live organization to save conference changes.");}},async()=>{throw new DataError("unavailable","Open a live conference link to use your personal agenda.");}),
   cacheScope: "demo",
   eventOperations: {
     async addSizeQuestion(eventId, kind, expectedRevision) {

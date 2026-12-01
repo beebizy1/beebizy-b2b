@@ -1,3 +1,5 @@
+import { publicConferenceRequest, authenticatedConferenceRequest } from "../src/server/conferenceRoutes.ts";
+import { finishAttendeeGoogle } from "../src/server/attendeeGoogle.ts";
 import * as competitions from "../src/server/competitions.ts";
 import * as competitionAutomation from "../src/server/competitionAutomationStore.ts";
 import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/server/competitionAutomationJobs.ts";
@@ -318,6 +320,7 @@ async function handleLead(request: Request): Promise<Response> {
  * than something guessable.
  */
 async function handlePublic(segments: string[], method: string, request: Request): Promise<Response | null> {
+  const conferenceResponse=await publicConferenceRequest(segments,method,request);if(conferenceResponse)return conferenceResponse;
   if (segments[0] === "public" && segments[1] === "competitions") {
     const [, , role, id, action, child] = segments;
     const access = request.headers.get("x-beebizy-pitch-access") ?? "";
@@ -371,7 +374,7 @@ async function handlePublic(segments: string[], method: string, request: Request
   }
 
   if (segments[0] === "integrations" && segments[1] === "google-calendar") {
-    if (segments[2] === "callback" && method === "GET") return handleGoogleCalendarCallback(request);
+    if (segments[2] === "callback" && method === "GET") return (new URL(request.url).searchParams.get("state")??"").startsWith("agenda.")?finishAttendeeGoogle(request):handleGoogleCalendarCallback(request);
     if (segments[2] === "webhook" && method === "POST") return handleGoogleCalendarWebhook(request);
     if (segments[2] === "maintenance" && method === "GET") {
       const secret = process.env.CRON_SECRET?.trim();
@@ -804,6 +807,7 @@ async function handleAuthed(
   requireScopedRoute(ctx, segments, method, body, url);
 
   switch (resource) {
+    case "conferences": return authenticatedConferenceRequest(ctx,segments,method,request,body);
     case "competitions": {
       if(a&&b==="automation"){
         if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));

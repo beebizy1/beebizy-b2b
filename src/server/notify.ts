@@ -676,6 +676,7 @@ export async function notifyFeedbackSubmission(input: {
 
 /** Confirms a public registration without making registration depend on email delivery. */
 export async function notifyRegistrationConfirmation(input: {
+  agendaUrl?: string | null;
   registrationId: string;
   to: string;
   guestName: string;
@@ -708,6 +709,7 @@ export async function notifyRegistrationConfirmation(input: {
       input.location ? `Where: ${input.location}` : null,
       "",
       `View the event: ${input.eventUrl}`,
+      input.agendaUrl ? `Choose your sessions and connect your calendar: ${input.agendaUrl}` : null,
       input.auctionAccessUrl ? `Open your private bidder paddle${input.paddleNumber ? ` ${input.paddleNumber}` : ""}: ${input.auctionAccessUrl}` : null,
       "",
       "If you have questions, reply to this email and the Beebizy team will help.",

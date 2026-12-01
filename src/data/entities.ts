@@ -287,6 +287,7 @@ export interface PublicRegistrationDraft {
 
 /** Registration plus the result of the guest confirmation email attempt. */
 export interface PublicRegistrationResult extends Registration {
+  agendaPath?: string;
   confirmationEmailStatus: "sent" | "skipped" | "failed";
   additionalGuests?: Array<{ id: string; name: string }>;
 }
