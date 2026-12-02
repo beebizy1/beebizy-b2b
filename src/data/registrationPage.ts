@@ -154,8 +154,9 @@ function safeImageUrl(value: unknown): string | null {
     const url = new URL(candidate);
     // Local demo uploads use same-origin object URLs. The server never accepts these
     // as durable image URLs; live uploads use HTTPS storage URLs instead.
-    if (url.protocol === "blob:" && typeof window !== "undefined") {
-      try { return new URL(url.pathname).origin === window.location.origin ? candidate : null; } catch { return null; }
+    const browser = globalThis as typeof globalThis & { window?: { location?: { origin?: string } } };
+    if (url.protocol === "blob:" && browser.window?.location?.origin) {
+      try { return new URL(url.pathname).origin === browser.window.location.origin ? candidate : null; } catch { return null; }
     }
     return url.protocol === "https:" ? url.toString() : null;
   } catch {
