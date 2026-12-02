@@ -44,6 +44,7 @@ export default function ConferenceSetup({ draft, onChange, onExit, onPreview, pr
   const update = (patch: Partial<ConferenceSetupDraft>) => { setIssue(""); onChange({ ...draft, ...patch }); };
   const editSession = (patch: Partial<SetupSession>) => { if (draft.editing) update({ editing: { ...draft.editing, ...patch } }); };
   const changeStep = async(next: number) => {
+    if(next===draft.step)return;
     setIssue("");
     setSaving(true);
     try {

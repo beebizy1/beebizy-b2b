@@ -25,7 +25,9 @@ export async function agendaEvent(eventId:string):Promise<AgendaEvent> {
   return {id:event.id,title:event.title,timeZone:event.timeZone??timeZone,startsAt:event.startsAt.toISOString(),endsAt:event.endsAt?.toISOString()??null,imageUrl:event.imageUrl,registrationPath:`/e/${encodeURIComponent(event.shareToken)}`};
 }
 export async function agendaSessions(eventId:string,includeDrafts=false):Promise<AgendaSession[]> {
-  const rows=await db.select({session:s.eventSessions,reserved:sql<number>`(select count(*)::int from session_rsvps r inner join registrations a on a.id=r.registration_id where r.session_id=${s.eventSessions.id} and r.selected and a.status='confirmed')`}).from(s.eventSessions).where(and(eq(s.eventSessions.eventId,eventId),includeDrafts?undefined:sql`${s.eventSessions.status} <> 'draft'`)).orderBy(asc(s.eventSessions.startsAt),asc(s.eventSessions.id));
+  // Keep the outer reference qualified. A column in a single-table select is
+  // otherwise rendered as "id", which resolves to the inner registration ID.
+  const rows=await db.select({session:s.eventSessions,reserved:sql<number>`(select count(*)::int from session_rsvps r inner join registrations a on a.id=r.registration_id where r.session_id=event_sessions.id and r.selected and a.status='confirmed')`}).from(s.eventSessions).where(and(eq(s.eventSessions.eventId,eventId),includeDrafts?undefined:sql`${s.eventSessions.status} <> 'draft'`)).orderBy(asc(s.eventSessions.startsAt),asc(s.eventSessions.id));
   return rows.map(r=>agendaSession(r.session,Number(r.reserved)));
 }
 export async function publicEventAgenda(shareToken:string) {

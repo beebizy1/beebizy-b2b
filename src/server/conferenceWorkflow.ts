@@ -55,6 +55,8 @@ export async function saveConference(ctx:RequestContext,eventId:string,raw:unkno
 }
 export async function previewConference(ctx:RequestContext,eventId:string) {
   const {config}=await ownedConference(ctx,eventId);const preview=setupAttendeePreview(config.setupDraft!);
+  preview.event={...preview.event,id:eventId,registrationPath:`/conference-admin/${eventId}`};
+  preview.sessions=preview.sessions.map(session=>({...session,eventId}));
   preview.content={...preview.content!,maps:config.document.maps,exhibitors:config.document.exhibitors,supportEmail:config.document.supportEmail,accent:config.document.accent};return preview;
 }
 export async function publishConference(ctx:RequestContext,eventId:string,raw:unknown) {

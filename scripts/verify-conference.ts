@@ -71,7 +71,11 @@ try {
   const extra={...content.document,maps:[{id:mapId,name:'QA floor',imageUrl:'',areas:[{id:areaId,label:'B03',kind:'booth' as const,x:30,y:30,width:10,height:10}]}],exhibitors:[{id:randomUUID(),name:'QA exhibitor',tier:'',description:'A real mapped booth fixture.',logoUrl:'',website:'',booth:'B03',mapId,areaId}]};
   await workflow.saveConferenceContent(ctx,record.eventId,{revision:content.revision,document:extra});
   assert.equal((await agenda.publicEventAgenda(shareToken)).content?.maps.length,0);
-  assert.equal((await workflow.previewConference(ctx,record.eventId)).content?.maps.length,1);
+  const organizerPreview=await workflow.previewConference(ctx,record.eventId);
+  assert.equal(organizerPreview.content?.maps.length,1);
+  assert.equal(organizerPreview.event.id,record.eventId);
+  assert.equal(organizerPreview.event.registrationPath,`/conference-admin/${record.eventId}`);
+  assert.ok(organizerPreview.sessions.every(session=>session.eventId===record.eventId));
   record=await workflow.conferenceWorkspace(ctx,record.eventId);
   await workflow.publishConference(ctx,record.eventId,{revision:record.revision});
   assert.equal((await agenda.publicEventAgenda(shareToken)).content?.exhibitors[0].booth,'B03');
@@ -79,7 +83,10 @@ try {
   for(let index=0;index<3;index++){const guestId=`qa_guest_${randomUUID()}`,id=`qa_registration_${randomUUID()}`;await db.insert(s.guests).values({id:guestId,workspaceId:ctx.workspaceId,name:`QA attendee ${index+1}`,contact:`qa-${index}-${suffix}@example.com`});await db.insert(s.registrations).values({id,workspaceId:ctx.workspaceId,eventId:record.eventId,guestId,status:'confirmed'});registrations.push(id);}
   const grants=await Promise.all(registrations.map(id=>agenda.createAgendaAccess(id))),primary=grants[0];
   for(const index of [0,3,6,9,12])await agenda.chooseAttendeeSession(primary.id,primary.access,draft.sessions[index].id,true);
-  assert.equal((await agenda.attendeePortal(primary.id,primary.access)).choices.filter(choice=>choice.selected).length,5);
+  const chosenPortal=await agenda.attendeePortal(primary.id,primary.access);
+  assert.equal(chosenPortal.choices.filter(choice=>choice.selected).length,5);
+  for(const index of [0,3,6,9,12])assert.equal(chosenPortal.sessions.find(session=>session.id===draft.sessions[index].id)?.reserved,1);
+  assert.equal((await agenda.publicEventAgenda(shareToken)).sessions.find(session=>session.id===draft.sessions[0].id)?.reserved,1);
   await assert.rejects(()=>agenda.attendeePortal(primary.id,grants[1].access),{status:404});
   await assert.rejects(()=>agenda.chooseAttendeeSession(primary.id,primary.access,draft.sessions[2].id,true),{status:409});
   const race=await Promise.allSettled(grants.slice(1).map(grant=>agenda.chooseAttendeeSession(grant.id,grant.access,draft.sessions[1].id,true)));
