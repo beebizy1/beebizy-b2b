@@ -58,7 +58,7 @@ export async function previewConference(ctx:RequestContext,eventId:string) {
   preview.content={...preview.content!,maps:config.document.maps,exhibitors:config.document.exhibitors,supportEmail:config.document.supportEmail,accent:config.document.accent};return preview;
 }
 export async function publishConference(ctx:RequestContext,eventId:string,raw:unknown) {
-  const {config,event}=await ownedConference(ctx,eventId),body=z.object({revision:z.number().int().positive()}).parse(raw);
+  const {config}=await ownedConference(ctx,eventId),body=z.object({revision:z.number().int().positive()}).parse(raw);
   if(body.revision!==config.revision)throw new HttpError(409,"This conference has changed. Reload the latest draft before publishing.");
   const portal=setupAttendeePreview(config.setupDraft!);
   portal.content={...portal.content!,maps:config.document.maps,exhibitors:config.document.exhibitors,supportEmail:config.document.supportEmail,accent:config.document.accent};
@@ -72,7 +72,7 @@ export async function publishConference(ctx:RequestContext,eventId:string,raw:un
       ...portal.sessions.map(session=>db.execute(sql`select 1/(case when not exists(select 1 from event_sessions where id=${session.id} and (event_id<>${eventId} or workspace_id<>${ctx.workspaceId} or (${session.capacity}::int is not null and ${session.capacity}::int < (select count(*) from session_rsvps r join registrations a on a.id=r.registration_id where r.session_id=${session.id} and r.selected and a.status='confirmed')))) then 1 else 0 end)`)),
       ...sessionQueries,
       db.update(s.eventSessions).set({status:"cancelled",revision:sql`${s.eventSessions.revision}+1`,updatedAt:new Date()}).where(and(eq(s.eventSessions.eventId,eventId),sql`${s.eventSessions.id} not in (${sql.join(ids.map(id=>sql`${id}`),sql`,`)})`)),
-      db.update(s.events).set({title:portal.event.title,description:portal.content!.tagline,venue:portal.content!.venueName,startsAt:new Date(portal.event.startsAt),endsAt:new Date(portal.event.endsAt!),timeZone:portal.event.timeZone,status:"published",shareToken:event.shareToken??randomUUID(),updatedAt:new Date()}).where(and(eq(s.events.id,eventId),eq(s.events.workspaceId,ctx.workspaceId))),
+      db.update(s.events).set({title:portal.event.title,description:portal.content!.tagline,venue:portal.content!.venueName,startsAt:new Date(portal.event.startsAt),endsAt:new Date(portal.event.endsAt!),timeZone:portal.event.timeZone,status:"published",shareToken:sql`coalesce(${s.events.shareToken},${randomUUID()})`,updatedAt:new Date()}).where(and(eq(s.events.id,eventId),eq(s.events.workspaceId,ctx.workspaceId))),
       db.update(s.conferenceContent).set({document:portal.content!,publishedDocument:portal.content!,publishedRevision:body.revision,updatedAt:new Date()}).where(eq(s.conferenceContent.eventId,eventId)),
       db.update(s.attendeeCalendarConnections).set({wantedRevision:sql`${s.attendeeCalendarConnections.wantedRevision}+1`,updatedAt:new Date()}).where(eq(s.attendeeCalendarConnections.eventId,eventId)),
     ]);

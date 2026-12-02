@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { conferenceLink, type ConferenceAnnouncement, type ConferenceContent, type ConferenceRating, type SessionRatingSummary } from "./conference";
+import { conferenceLink, type ConferenceAnnouncement, type ConferenceContent, type ConferenceRating, type SessionRatingSummary } from "./conference.ts";
 
 /** Attendee sessions are deliberately separate from private Run of Show cues. */
 export const sessionDocumentSchema = z.object({

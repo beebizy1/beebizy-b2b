@@ -53,7 +53,9 @@ try {
   const concurrent=await Promise.allSettled([workflow.saveConference(ctx,record.eventId,{revision:record.revision,draft}),workflow.saveConference(ctx,record.eventId,{revision:record.revision,draft})]);
   assert.equal(concurrent.filter(result=>result.status==='fulfilled').length,1);record=await workflow.conferenceWorkspace(ctx,record.eventId);
   await assert.rejects(()=>workflow.publishConference(ctx,record.eventId,{revision:record.revision-1}),{status:409});
-  record=await workflow.publishConference(ctx,record.eventId,{revision:record.revision});assert.ok(record.publicPath);
+  const firstPublishes=await Promise.all([workflow.publishConference(ctx,record.eventId,{revision:record.revision}),workflow.publishConference(ctx,record.eventId,{revision:record.revision})]);
+  assert.ok(firstPublishes[0].publicPath);assert.equal(firstPublishes[0].publicPath,firstPublishes[1].publicPath);
+  record=firstPublishes[1];assert.ok(record.publicPath);
   const shareToken=record.publicPath!.split('/').pop()!,publicData=await agenda.publicEventAgenda(shareToken);assert.equal(publicData.sessions.length,15);assert.ok(publicData.sessions.every(session=>!session.streamUrl));
   const content=await workflow.conferenceContentRecord(ctx,record.eventId);
   assert.equal(content.document.organization,draft.organization);

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { sessionDocumentSchema, type AttendeePortal } from "./attendeeAgenda";
-import { conferenceContentSchema, emptyConferenceContent } from "./conference";
-import { fromDateTimeLocalInputInZone, isValidTimeZone } from "@/lib/datetime";
+import { sessionDocumentSchema, type AttendeePortal } from "./attendeeAgenda.ts";
+import { conferenceContentSchema, emptyConferenceContent } from "./conference.ts";
+import { fromDateTimeLocalInputInZone, isValidTimeZone } from "../lib/datetime.ts";
 
 // Keep unfinished input as text. Validation must never erase a half-written draft.
 export const setupSessionSchema = z.object({
