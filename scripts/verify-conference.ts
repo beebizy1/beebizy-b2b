@@ -12,6 +12,7 @@ import { agendaFeedToken } from "../src/server/agendaTokens.ts";
 import { blankConferenceSetup, newSetupSession } from "../src/data/conferenceSetup.ts";
 import type { RequestContext } from "../src/server/auth.ts";
 import { publicConferenceRequest } from "../src/server/conferenceRoutes.ts";
+import { getPrivateEditorDraft, savePrivateEditorDraft } from "../src/server/organizations.ts";
 
 if(!process.env.DATABASE_URL)throw new Error("DATABASE_URL is required for native SQL verification.");
 // Explicit test fixtures for the intercepted providers, never production credentials.
@@ -46,6 +47,13 @@ globalThis.fetch=async(input,init)=>{
 try {
   for(const id of workspaceIds)await db.insert(s.workspaces).values({id,name:'Isolated conference QA',subscriptionStatus:'beta'});
   const creationId=randomUUID();let record=await workflow.createConference(ctx,{creationId,draft});
+  for(const key of ['conference-new',`conference-${record.eventId}`,`conference-content-${record.eventId}`,`conference-update-${record.eventId}`]) {
+    const input={values:{document:JSON.stringify(draft),creationId,baseRevision:String(record.revision)},revision:Date.now(),discarded:false};
+    await savePrivateEditorDraft(ctx,key,input);
+    assert.deepEqual((await getPrivateEditorDraft(ctx,key))?.values,input.values);
+    assert.equal(await getPrivateEditorDraft({...ctx,workspaceId:workspaceIds[1]},key),null);
+    assert.equal(await getPrivateEditorDraft({...ctx,userId:`other-${suffix}`},key),null);
+  }
   assert.equal((await workflow.createConference(ctx,{creationId,draft})).eventId,record.eventId);
   await assert.rejects(()=>agenda.publicEventAgenda(record.eventId),{status:404});
   await assert.rejects(()=>workflow.conferenceWorkspace({...ctx,workspaceId:workspaceIds[1]},record.eventId),{status:404});
@@ -113,5 +121,6 @@ try {
   console.log(JSON.stringify({nativeSql:'passed',publishing:'passed',tenancy:'passed',capacityRace:'one winner',choices:5,invitationProviderCalls:emails.length,duplicateInvitationCalls:0,feedback:'private until submitted',googleProvider:'intercepted fixture only',googleAddUpdateRemoveReadd:'passed',oauthReplay:'blocked',calendarFeed:'passed',revocation:'passed',customerRecordsChanged:false}));
 } finally {
   globalThis.fetch=originalFetch;
+  await db.delete(s.operatorDrafts).where(eq(s.operatorDrafts.userId,ctx.userId));
   await db.delete(s.workspaces).where(inArray(s.workspaces.id,workspaceIds));
 }
