@@ -32,7 +32,7 @@ import AdditionalRsvpGuests, { RsvpQuestions } from "./AdditionalRsvpGuests";
 export function PublicFrame({ children, event, shared, wide = false, token, invitationToken = null, activeInfoPageId = null }: { children: React.ReactNode; event?: Event; shared?: PublicEventPayload; wide?: boolean; token?: string; invitationToken?: string | null; activeInfoPageId?: string | null }) {
   const settings = normalizeRegistrationPage(event?.registrationPage);
   const template = registrationPageTemplate(settings.template);
-  const style = { backgroundColor: template.background } as CSSProperties;
+  const style = { backgroundColor: shared?.conferencePublished ? "#FFFFFF" : template.background } as CSSProperties;
   const eventPath = token ? invitationAwarePath(`/e/${token}`, invitationToken) : null;
   const sectionPath = (hash: string) => eventPath ? `${eventPath}${hash}` : hash;
   const conferencePath = shared?.conferencePublished && token ? `/conference/${encodeURIComponent(token)}` : null;
@@ -226,7 +226,7 @@ export function PublicEventPage({ token }: { token: string }) {
           </Panel>
         ) : null}
 
-        <Panel id="register" className="p-6 sm:p-8">
+        <Panel id="register" className="p-6 sm:p-8" style={shared?.conferencePublished ? { backgroundColor: "#FFFCF3" } : undefined}>
           <p className="text-xs font-black uppercase tracking-[0.18em]" style={{ color: registrationPage.accentColor }}>Reserve your place</p>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">Register for this event</h2>
           <p className="mt-2 text-sm text-muted-foreground">Choose the guest type that best describes you. No Beebizy account is required.</p>
