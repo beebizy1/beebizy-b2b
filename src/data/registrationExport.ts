@@ -1,7 +1,7 @@
 import type { RegistrationWithGuest } from "./entities";
-import { registrationNameParts } from "./registrationNames";
-import { spreadsheetHeaders, spreadsheetFieldKind, spreadsheetValue } from "./registrationSpreadsheet";
-import { csvCell } from "./spreadsheet";
+import { registrationNameParts } from "./registrationNames.ts";
+import { spreadsheetHeaders, spreadsheetFieldKind, spreadsheetValue } from "./registrationSpreadsheet.ts";
+import { csvCell } from "./spreadsheet.ts";
 
 /** Use current record fields for identity/status, retaining every custom RSVP answer. */
 export function registrationExportTable(rows: RegistrationWithGuest[]): string[][] {
