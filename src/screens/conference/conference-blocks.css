@@ -74,9 +74,10 @@
 .conf-time-column{display:flex;align-items:baseline;gap:6px;font:650 17px/1.5 var(--conf-sans);letter-spacing:-.3px;padding:0 0 12px;color:var(--conf-ink)}
 .conf-time-column small{display:inline;font:600 12px/1.5 var(--conf-sans);margin:0}
 .conf-time-group:not(:last-child) .conf-time-column:after{display:none}
-.conf-session-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
+.conf-session-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:stretch}
+.conf-session-list:has(>.is-open){align-items:start}
 .conf-session-list>.conf-session-entry:only-child{grid-column:1/-1}
-.conf-session-entry,.conf-session-entry+.conf-session-entry{padding:22px;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;border:1px solid #cdd6d0;border-radius:8px;background:white}
+.conf-session-entry,.conf-session-entry+.conf-session-entry{padding:22px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto auto auto;gap:0;min-width:0;border:1px solid #cdd6d0;border-radius:8px;background:white}
 .conf-session-entry.selected{border-color:#8b985f;background:#fefff9;box-shadow:inset 4px 0 0 #7e8f41}
 .conf-session-entry.is-open{border-color:#87978b}
 .conf-session-track{grid-column:1;grid-row:1;gap:7px;margin-bottom:12px;font:600 11px/1.6 var(--conf-sans);letter-spacing:0;flex-wrap:wrap}
@@ -86,7 +87,7 @@
 .conf-session-title>span:first-child{background:none!important;transition:none}
 .conf-session-title .conf-details-hint{display:flex;align-items:center;gap:5px;background:none;font:500 12px/1.5 var(--conf-sans);letter-spacing:0;color:var(--conf-muted)}
 .conf-session-entry.is-open .conf-details-hint svg{transform:rotate(180deg)}
-.conf-session-summary{grid-column:1;grid-row:3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.65 var(--conf-sans);color:var(--conf-muted);margin:14px 0 0}
+.conf-session-summary{grid-column:1;grid-row:3;align-self:start;max-height:3.3em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:14px/1.65 var(--conf-sans);color:var(--conf-muted);margin:14px 0 0}
 .conf-session-meta{grid-column:1;grid-row:4;margin-top:18px;gap:8px 14px;font-size:12px;line-height:1.6}
 .conf-session-meta>span:first-child{width:100%}
 .conf-session-meta svg{width:13px;height:13px;flex-shrink:0}
