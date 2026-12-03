@@ -34,7 +34,7 @@ import { useAccountExperience } from "@/app/useAccountExperience";
 import { ErrorNotice } from "@/components/primitives";
 import { CommandPalette, useCommandPalette } from "./CommandPalette";
 import { FeedbackBot } from "./FeedbackBot";
-import { isNavActive, visibleNavItems, type NavItem } from "./nav";
+import { CONFERENCE_ADMIN_LINK, isNavActive, visibleNavItems, type NavItem } from "./nav";
 import { effectivePlan, SELF_SERVE_BILLING_ENABLED, SOLO_TRIAL_DAYS, type PlanId } from "@/data/plans";
 
 /**
@@ -112,14 +112,17 @@ function SidebarContent({
   const { user, signOut } = useSession();
   const { data: identity } = useMe();
   const { experience } = useAccountExperience();
+  const { mode } = useDataMode();
   const navigation: NavItem[] = eventScope
     ? [{
         label: eventScope.title,
         href: `/app/events/${eventScope.id}`,
         icon: Calendar,
         hint: "Open the event you have been invited to collaborate on",
-      }]
-    : visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile);
+      }, ...(mode === "live" && eventScope.id.startsWith("evt_conference_")
+        ? [{ ...CONFERENCE_ADMIN_LINK, href: `/conference-admin/${eventScope.id}` }]
+        : [])]
+    : visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile, mode === "live");
 
   return (
     <div className="flex h-full flex-col border-r border-sidebar-border bg-sidebar">
