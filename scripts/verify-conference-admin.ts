@@ -1,3 +1,4 @@
+import { installQaNeonDns } from './qa-neon-network.ts';
 /** Native SQL acceptance checks in disposable workspaces. No customer/provider mutations. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import { authenticatedConferenceRequest, publicConferenceRequest } from '../src/
 import type { RequestContext } from '../src/server/auth.ts';
 
 setDefaultResultOrder('ipv4first');
+const closeQaNetwork=installQaNeonDns();
 const originalFetch = globalThis.fetch;
 let providerCalls = 0;
 globalThis.fetch = (input, init) => {
@@ -100,7 +102,18 @@ try {
   const [membership] = await db.select().from(s.workspaceMembers).where(and(eq(s.workspaceMembers.workspaceId, owner.workspaceId), eq(s.workspaceMembers.userId, staff.userId)));
   check(membership.role, 'member');
   const scoped = { ...staff, eventScopeId: eventId };
+  const privateGuestId=`qa-private-${suffix}`,privateEmail=`private-${suffix}@example.com`;
+  await db.insert(s.guests).values({id:privateGuestId,workspaceId:owner.workspaceId,name:'Other event private person',contact:privateEmail,notes:'Other-event-only private notes'});
+  await db.insert(s.registrations).values({id:`qa-private-reg-${suffix}`,workspaceId:owner.workspaceId,eventId:otherEvent.eventId,guestId:privateGuestId,status:'confirmed'});
+  await assert.rejects(()=>imports.importConferenceAttendees(scoped,eventId,{id:randomUUID(),fileName:'Scoped boundary QA.csv',rows:[{eventId,name:'Submitted name',contact:privateEmail}]}),{status:403});assertions++;
+
   check((await admin.conferenceReport(scoped, eventId, 'registrations')).rows.length, 201);
+  const outsideRequest={id:randomUUID(),firstName:'Submitted',lastName:'Name',email:privateEmail,reason:'Scope boundary test'};
+  await access.requestConferenceEntry(token,outsideRequest,null);
+  await assert.rejects(()=>access.reviewConferenceAccess(scoped,eventId,outsideRequest.id,{revision:1,decision:'approved'}),{status:403});assertions++;
+  const scopedNew=await imports.importConferenceAttendees(scoped,eventId,{id:randomUUID(),fileName:'New scoped attendee QA.csv',rows:[{eventId,name:'Brand New Scoped Person',contact:`new-scoped-${suffix}@example.com`}]});
+  check(scopedNew.importedCount,1);
+
   await assert.rejects(() => workflow.conferenceWorkspace(scoped, otherEvent.eventId), { status: 404 }); assertions++;
   const staffStatusResponse = await authenticatedConferenceRequest(scoped, ['conferences', eventId, 'staff-access'], 'GET', new Request('https://qa.beebizy.invalid/api/conferences/test/staff-access'), {});
   check(staffStatusResponse.status, 200);
@@ -126,10 +139,14 @@ try {
   await admin.setConferenceAdmin(owner, eventId, { userId: staff.userId, enabled: false });
   await assert.rejects(() => admin.conferenceDashboard(staff, eventId), { status: 403 }); assertions++;
   check((await access.myConferenceStaffRequest(staff, eventId)).canManage, false);
+  const recoveredImport=await imports.importConferenceAttendees(owner,eventId,failingBatch);
+  check([recoveredImport.status,recoveredImport.importedCount,recoveredImport.attempts],['completed',2,2]);
+  check((await imports.importConferenceAttendees(owner,eventId,failingBatch)).id,recoveredImport.id);
   check(providerCalls, 0);
   console.log(JSON.stringify({ nativeSql: 'passed', assertions, importReplay: '200 unique records', attendeeApproval: '201st registration, concurrent replay safe', staffAccess: 'owner only, event scoped, revoked', reports: 'full CSV/Excel source and custom answers', drafts: 'complete private round trips', sessionEdit: 'maps preserved, stale write denied', updates: 'session targeted', customerRecordsChanged: false, externalProviderRequests: providerCalls }));
 } finally {
   await db.delete(s.operatorDrafts).where(inArray(s.operatorDrafts.userId, [owner.userId, staff.userId]));
   await db.delete(s.workspaces).where(inArray(s.workspaces.id, workspaceIds));
   globalThis.fetch = originalFetch;
+  await closeQaNetwork();
 }

@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 import * as s from "./schema.ts";
 import { HttpError, lookupUsers, requireEventAccess, type RequestContext } from "./auth.ts";
 import { ownedConference } from "./conferenceWorkflow.ts";
-import { canManageConference, requireConferenceOwner } from "./conferencePermissions.ts";
+import { canManageConference, requireConferenceOwner, scopedConferenceContactsAllowed } from "./conferencePermissions.ts";
 import { publicEventAgenda, throttleAgendaRequest } from "./agendaStore.ts";
 import { agendaHash } from "./agendaTokens.ts";
 import { conferenceEntryRequestMessage, conferenceEntryRequestSchema, conferenceRequestReviewSchema, conferenceStaffRequestSchema, type ConferenceAccessRequest } from "../data/conferenceAdministration.ts";
@@ -65,8 +65,13 @@ export async function reviewConferenceAccess(ctx:RequestContext,eventId:string,r
   }
   if(body.decision==='approved'&&request.kind==='attendee') {
     const guestId=`att_conf_access_${randomUUID()}`,registrationId=`reg_conf_access_${randomUUID()}`;
+    if(ctx.eventScopeId){
+      const check=await db.execute<{allowed:boolean}>(sql`select ${scopedConferenceContactsAllowed(ctx,eventId,[request.email])} as allowed`);
+      if(!check.rows[0]?.allowed)throw new HttpError(403,"This email belongs to a person outside your assigned event. Ask the organization owner to review this request.");
+    }
     operations.push(db.execute(sql`select 1/(case when exists(select 1 from events e where e.id=${eventId} and e.workspace_id=${ctx.workspaceId} and e.status in ('draft','published')) and not exists(select 1 from registrations r join guests g on g.id=r.guest_id where r.event_id=${eventId} and r.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=${request.email} and r.status<>'confirmed' and (r.ticket_order_id is not null or r.ticket_type_id is not null)) then 1 else 0 end)`));
     operations.push(db.execute(sql`insert into guests(id,workspace_id,name,contact) select ${guestId},${ctx.workspaceId},${request.name},${request.email} where ${pending} and not exists(select 1 from guests g where g.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=${request.email}) on conflict do nothing`));
+    operations.push(db.execute(sql`select 1/(case when ${scopedConferenceContactsAllowed(ctx,eventId,[request.email],[guestId])} then 1 else 0 end)`));
     operations.push(db.execute(sql`insert into registrations(id,workspace_id,event_id,guest_id,status,quantity) select ${registrationId},${ctx.workspaceId},${eventId},g.id,'confirmed',1 from guests g where g.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=${request.email} and ${pending} and not exists(select 1 from registrations r join guests p on p.id=r.guest_id where r.event_id=${eventId} and r.workspace_id=${ctx.workspaceId} and lower(trim(p.contact))=${request.email}) order by g.created_at,g.id limit 1 on conflict(event_id,guest_id) do nothing`));
     operations.push(db.execute(sql`update registrations r set status='confirmed',updated_at=now() where r.event_id=${eventId} and r.workspace_id=${ctx.workspaceId} and r.status in ('pending','cancelled') and r.ticket_order_id is null and r.ticket_type_id is null and r.guest_id=(select g.id from guests g where g.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=${request.email} order by (exists(select 1 from registrations existing where existing.event_id=${eventId} and existing.guest_id=g.id)) desc,g.created_at,g.id limit 1) and ${pending}`));
     operations.push(db.execute(sql`select 1/(case when exists(select 1 from registrations r join guests g on g.id=r.guest_id where r.event_id=${eventId} and r.workspace_id=${ctx.workspaceId} and g.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=${request.email} and r.status='confirmed') then 1 else 0 end)`));

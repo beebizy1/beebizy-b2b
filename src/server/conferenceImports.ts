@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import * as s from "./schema.ts";
 import { HttpError, type RequestContext } from "./auth.ts";
 import { ownedConference } from "./conferenceWorkflow.ts";
+import { scopedConferenceContactsAllowed } from "./conferencePermissions.ts";
 import { syncHubSpotRegistrationIfEnabled } from "./hubspot.ts";
 import { conferenceImportMetadataSchema, type ConferenceImportRecord } from "../data/conferenceAdministration.ts";
 
@@ -26,6 +27,10 @@ export async function importConferenceAttendees(ctx:RequestContext,eventId:strin
     if(contact){if(!z.string().email().safeParse(contact).success)throw new HttpError(400,"Every email must be valid, or left empty.");if(contacts.has(contact))throw new HttpError(400,"An email appears more than once in this file. Review duplicate rows before importing.");contacts.add(contact);}
     return {name:row.name,contact,notes:row.notes??null,status:row.status,segment:row.segment||null,organization:row.organization||null,quantity:row.quantity,importedFields:row.importedFields.map(field=>({label:field.label,value:field.value}))};
   });
+  if(ctx.eventScopeId){
+    const check=await db.execute<{allowed:boolean}>(sql`select ${scopedConferenceContactsAllowed(ctx,eventId,[...contacts])} as allowed`);
+    if(!check.rows[0]?.allowed)throw new HttpError(403,"An email already belongs to your organization's directory outside this event. Ask the organization owner to import this list.");
+  }
   const contentHash=createHash('sha256').update(JSON.stringify({eventId,rows:normalized})).digest('hex');
   const read=async()=> (await db.select().from(s.conferenceImportBatches).where(and(eq(s.conferenceImportBatches.id,body.id),eq(s.conferenceImportBatches.workspaceId,ctx.workspaceId),eq(s.conferenceImportBatches.eventId,eventId))).limit(1))[0];
   const previous=await read();
@@ -41,6 +46,7 @@ export async function importConferenceAttendees(ctx:RequestContext,eventId:strin
       db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`attendee-agenda:${eventId}`},0))`),
       db.execute(sql`select 1/(case when not exists(select 1 from conference_import_batches b where b.id=${body.id} and (b.workspace_id<>${ctx.workspaceId} or b.event_id<>${eventId} or b.content_hash<>${contentHash} or b.status='completed')) then 1 else 0 end)`),
       db.execute(sql`insert into guests(id,workspace_id,name,contact,notes) select i.guest_id,${ctx.workspaceId},i.name,i.contact,i.notes from jsonb_to_recordset(${inputJson}::jsonb) as i${columns} where i.contact is null or not exists(select 1 from guests g where g.workspace_id=${ctx.workspaceId} and lower(trim(g.contact))=i.contact) on conflict do nothing`),
+      db.execute(sql`select 1/(case when ${scopedConferenceContactsAllowed(ctx,eventId,[...contacts],input.map(row=>row.guest_id))} then 1 else 0 end)`),
       db.execute(sql`insert into registrations(id,workspace_id,event_id,guest_id,status,segment,organization,quantity,imported_fields) select i.registration_id,${ctx.workspaceId},${eventId},g.id,i.status::registration_status,i.segment,i.organization,i.quantity,i.imported_fields from jsonb_to_recordset(${inputJson}::jsonb) as i${columns} join lateral(select p.id from guests p where p.workspace_id=${ctx.workspaceId} and ((i.contact is null and p.id=i.guest_id) or (i.contact is not null and lower(trim(p.contact))=i.contact)) order by p.created_at,p.id limit 1) g on true where not exists(select 1 from registrations r where r.event_id=${eventId} and r.guest_id=g.id) on conflict(event_id,guest_id) do nothing`),
       db.execute(sql`insert into conference_import_batches(id,workspace_id,event_id,imported_by,file_name,content_hash,status,row_count,imported_count,people_count,skipped_count,registration_ids) select ${body.id},${ctx.workspaceId},${eventId},${ctx.userId},${body.fileName},${contentHash},'completed',${input.length},count(*)::int,coalesce(sum(n.quantity),0)::int,${input.length}-count(*)::int,coalesce(jsonb_agg(n.id),'[]'::jsonb) from (${newRows}) n on conflict(id) do update set status='completed',imported_count=excluded.imported_count,people_count=excluded.people_count,skipped_count=excluded.skipped_count,registration_ids=excluded.registration_ids,error=null,attempts=conference_import_batches.attempts+1,updated_at=now() where conference_import_batches.workspace_id=${ctx.workspaceId} and conference_import_batches.event_id=${eventId} and conference_import_batches.content_hash=${contentHash} and conference_import_batches.status='failed'`),
     ]);
