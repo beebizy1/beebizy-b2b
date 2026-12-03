@@ -947,9 +947,17 @@ export const events = {
  */
 export async function eventByShareToken(
   token: string,
-): Promise<{ event: Event; timeZone: string } | null> {
+): Promise<{ event: Event; timeZone: string; conferencePublished?: boolean } | null> {
   const [row] = await db
-    .select({ event: s.events, location: s.locations, workspaceTimeZone: s.workspaces.timeZone })
+    .select({
+      event: s.events,
+      location: s.locations,
+      workspaceTimeZone: s.workspaces.timeZone,
+      conferencePublished: sql<boolean>`${s.events.status} = 'published' and exists (
+        select 1 from conference_content c where c.event_id = events.id
+        and c.published_revision is not null and c.published_document is not null
+      )`,
+    })
     .from(s.events)
     .leftJoin(s.locations, eq(s.events.locationId, s.locations.id))
     .innerJoin(s.workspaces, eq(s.events.workspaceId, s.workspaces.id))
@@ -962,6 +970,7 @@ export async function eventByShareToken(
       location: row.location,
       registrationCount: counts.get(row.event.id) ?? 0,
     }),
+    conferencePublished: row.conferencePublished,
     timeZone: row.event.timeZone ?? row.workspaceTimeZone,
   };
 }

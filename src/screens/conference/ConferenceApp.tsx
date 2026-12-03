@@ -18,6 +18,7 @@ interface Props {
   onWelcome?:()=>void;
   onOrganizer?:()=>void;
   organizerPreview?:boolean;
+  initialSection?:Section;
   initialView?:"full"|"mine";
   error?:string;
   visitorChoices?:AgendaChoice[];
@@ -32,11 +33,11 @@ interface Props {
   onRate?:(session:AgendaSession)=>void;
 }
 const isExhibitor=(item:ConferenceSponsor|ConferenceExhibitor):item is ConferenceExhibitor=>"booth" in item;
-export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
+export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialSection="agenda",initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
   const reduced=useReducedMotion();const portal="attendee" in data?data:null;
   const content=data.content??emptyConferenceContent();
   const devicePlan=!portal&&Boolean(onChoose);
-  const [section,setSection]=useState<Section>("agenda"),[view,setView]=useState<"full"|"mine">(initialView);
+  const [section,setSection]=useState<Section>(initialSection),[view,setView]=useState<"full"|"mine">(initialView);
   const [day,setDay]=useState(""),[search,setSearch]=useState(""),[track,setTrack]=useState("all"),[expanded,setExpanded]=useState("");
   const [searchOpen,setSearchOpen]=useState(false);
   const [flight,setFlight]=useState<{id:number;title:string;from:{x:number;y:number};to:{x:number;y:number}}|null>(null);

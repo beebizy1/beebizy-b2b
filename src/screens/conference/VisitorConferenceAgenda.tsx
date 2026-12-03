@@ -24,7 +24,8 @@ export default function VisitorConferenceAgenda({ data, token }: { data: PublicA
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [data.event.id]);
-  return <ConferenceApp entryRequestPath={token?`/conference/${token}/access`:undefined} data={data} visitorChoices={state.plan.choices} error={state.error}
+  const initialSection = new URLSearchParams(window.location.search).get('section') === 'sponsors' ? 'sponsors' : 'agenda';
+  return <ConferenceApp initialSection={initialSection} entryRequestPath={token?`/conference/${token}/access`:undefined} data={data} visitorChoices={state.plan.choices} error={state.error}
     onChoose={async (session, selected) => {
       const latest = readVisitorPlan(localStorage, data.event.id) ?? current.current;
       const plan = chooseVisitorSession(latest, data.sessions, session, selected, new Date().toISOString());

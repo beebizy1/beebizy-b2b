@@ -2174,6 +2174,7 @@ export type TemplateDetail = Template & TemplateContents;
  * showed a guest in Berlin "6:00 PM" for a 6pm-Portland gala would be lying to them.
  */
 export interface PublicEventPayload {
+  conferencePublished?: boolean;
   apparelSettings?: import("./eventOperations").PublicApparelSettings;
   event: Event;
   agenda: PublicRunOfShowItem[];
