@@ -21,6 +21,7 @@ interface Props {
   initialView?:"full"|"mine";
   error?:string;
   visitorChoices?:AgendaChoice[];
+  entryRequestPath?:string;
   onChoose?:(session:AgendaSession,selected:boolean)=>Promise<void>;
   onRequestLink?:(email:string)=>Promise<string>;
   onReadUpdates?:(ids:string[])=>Promise<void>;
@@ -31,7 +32,7 @@ interface Props {
   onRate?:(session:AgendaSession)=>void;
 }
 const isExhibitor=(item:ConferenceSponsor|ConferenceExhibitor):item is ConferenceExhibitor=>"booth" in item;
-export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialView="full",visitorChoices,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
+export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
   const reduced=useReducedMotion();const portal="attendee" in data?data:null;
   const content=data.content??emptyConferenceContent();
   const devicePlan=!portal&&Boolean(onChoose);
@@ -91,7 +92,7 @@ export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganiz
   return <div className="conference-app" style={{'--conf-accent':content.accent} as CSSProperties}><LayoutGroup id="conference">
     {demo&&onWelcome?<div className="conf-preview-strip"><button onClick={onWelcome}>Start page</button><span>DESIGN PREVIEW · {organizerPreview?'YOUR EVENT DRAFT':'FICTIONAL EVENT'}</span><button onClick={onOrganizer}>{organizerPreview?'Back to setup':'Organizer setup'} <ArrowRight size={12}/></button></div>:null}
     <a className="conf-skip-link" href="#conference-main">Skip to agenda</a>
-    <ConferenceLayout data={data} demo={demo} organizerPreview={organizerPreview} section={section} selected={selected} onSection={value=>{setFlight(null);setSection(value);}} onMyAgenda={myAgenda} onSearch={()=>setSearchOpen(true)} onPartner={setPartner} onCalendar={()=>setCalendarOpen(true)}>
+    <ConferenceLayout entryRequestPath={entryRequestPath} data={data} demo={demo} organizerPreview={organizerPreview} section={section} selected={selected} onSection={value=>{setFlight(null);setSection(value);}} onMyAgenda={myAgenda} onSearch={()=>setSearchOpen(true)} onPartner={setPartner} onCalendar={()=>setCalendarOpen(true)}>
       {section==='agenda'?<main id="conference-main" className="conf-workspace" data-view={view}>
         {devicePlan&&view==='mine'?<p className="conf-device-note">Saved on this device. This plan does not reserve a seat.</p>:null}
         <section className="conf-agenda-controls" aria-label="Plan your day">

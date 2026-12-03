@@ -6,6 +6,7 @@ const JudgeCompetition = lazy(() => import("@/screens/competitions/PublicCompeti
 const competitionLoading = <div role="status" className="p-6 text-sm text-muted-foreground">Loading competition…</div>;
 const ConferenceLive = lazy(() => import("@/screens/conference/ConferenceLive"));
 const ConferenceAdmin = lazy(() => import("@/screens/conference/ConferenceAdmin"));
+const ConferenceEntry = lazy(() => import("@/screens/conference/ConferenceEntry"));
 const ConferencePreview = lazy(() => import("@/screens/conference/ConferencePreview"));
 /**
  * Routes and providers.
@@ -193,8 +194,10 @@ function AppRoutes() {
 function Routes() {
   return (
     <Switch>
+      <Route path="/conference-admin/:id/:section">{params=><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening event admin…</div>}><ConferenceAdmin id={params.id} section={params.section}/></Suspense></RequireSession>}</Route>
       <Route path="/conference-admin/:id">{params=><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening your conference…</div>}><ConferenceAdmin id={params.id}/></Suspense></RequireSession>}</Route>
       <Route path="/conference-admin"><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening conferences…</div>}><ConferenceAdmin/></Suspense></RequireSession></Route>
+      <Route path="/conference/:token/access">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening your entry request…</div>}><ConferenceEntry token={params.token}/></Suspense></DataProvider>}</Route>
       <Route path="/conference/:token">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening the conference…</div>}><ConferenceLive token={params.token}/></Suspense></DataProvider>}</Route>
       <Route path="/agenda/:id">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening your agenda…</div>}><ConferenceLive id={params.id}/></Suspense></DataProvider>}</Route>
       <Route path="/conference-preview"><Suspense fallback={<div role="status" className="p-8">Opening the conference preview…</div>}><ConferencePreview/></Suspense></Route>

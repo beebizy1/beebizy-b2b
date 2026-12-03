@@ -4,7 +4,7 @@ import { chooseVisitorSession, readVisitorPlan, saveVisitorPlan, visitorPlanKey,
 import ConferenceApp from "./ConferenceApp";
 
 /** A public visitor can plan immediately, without gaining any registered attendee's access. */
-export default function VisitorConferenceAgenda({ data }: { data: PublicAgenda }) {
+export default function VisitorConferenceAgenda({ data, token }: { data: PublicAgenda; token?: string }) {
   const [state, setState] = useState(() => {
     const blank = (): VisitorPlan => ({ version: 1, id: crypto.randomUUID(), eventId: data.event.id, choices: [] });
     try { return { plan: readVisitorPlan(localStorage, data.event.id) ?? blank(), error: "" }; }
@@ -24,7 +24,7 @@ export default function VisitorConferenceAgenda({ data }: { data: PublicAgenda }
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [data.event.id]);
-  return <ConferenceApp data={data} visitorChoices={state.plan.choices} error={state.error}
+  return <ConferenceApp entryRequestPath={token?`/conference/${token}/access`:undefined} data={data} visitorChoices={state.plan.choices} error={state.error}
     onChoose={async (session, selected) => {
       const latest = readVisitorPlan(localStorage, data.event.id) ?? current.current;
       const plan = chooseVisitorSession(latest, data.sessions, session, selected, new Date().toISOString());

@@ -1,6 +1,7 @@
 import type { AgendaRepository, AttendeePortal, PublicAgenda } from "./attendeeAgenda";
 import type { ConferenceRepository } from "./conference";
 import type { ConferenceSetupDraft } from "./conferenceSetup";
+import type { ConferenceAdministrationRepository } from "./conferenceAdministration";
 
 export interface ConferenceWorkspace {
   eventId:string; title:string; revision:number; publishedRevision:number|null;
@@ -22,4 +23,5 @@ export interface ConferenceWorkflowRepository {
   agenda:AgendaRepository;
   conference:ConferenceRepository;
   calendarStatus(id:string,access:string):Promise<AttendeePortal>;
+  admin:ConferenceAdministrationRepository;
 }

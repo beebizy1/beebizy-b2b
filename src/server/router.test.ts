@@ -477,6 +477,19 @@ describe("single-event collaborator routing", () => {
     ).toThrowError(expect.objectContaining({ status: 403 }));
   });
 
+  it("limits conference administration and recovered drafts to the assigned event", () => {
+    const eventId = "evt_conference_11111111-1111-4111-8111-111111111111";
+    const otherId = "evt_conference_22222222-2222-4222-8222-222222222222";
+    const scoped = { ...context, eventScopeId: eventId };
+    const url = new URL("http://localhost/api/conferences");
+    expect(() => requireScopedRoute(scoped, ["conferences"], "GET", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["conferences", eventId, "dashboard"], "GET", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["conferences", otherId, "team"], "PUT", {}, url)).toThrowError(expect.objectContaining({ status: 404 }));
+    expect(() => requireScopedRoute(scoped, ["conferences"], "POST", {}, url)).toThrow();
+    expect(() => requireScopedRoute(scoped, ["editor-drafts", `conference-import-${eventId}`], "PUT", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["editor-drafts", `conference-session-${otherId}-33333333-3333-4333-8333-333333333333`], "PUT", {}, url)).toThrowError(expect.objectContaining({ status: 403 }));
+  });
+
   it("allows conversations only through the scoped vendor repository checks", () => {
     expect(() =>
       requireScopedRoute(

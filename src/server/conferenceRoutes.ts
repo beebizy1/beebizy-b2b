@@ -9,6 +9,9 @@ import * as feedback from "./conferenceFeedback.ts";
 import { beginAttendeeGoogle, disconnectAttendeeGoogle, syncAttendeeGoogle } from "./attendeeGoogle.ts";
 import { safelyQueueAttendeeCalendars } from "./attendeeCalendarJobs.ts";
 import { attendeeCalendar } from "../data/attendeeAgenda.ts";
+import * as administration from "./conferenceAdministration.ts";
+import * as conferenceAccess from "./conferenceAccess.ts";
+import * as conferenceImports from "./conferenceImports.ts";
 
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store","referrer-policy":"no-referrer","x-robots-tag":"noindex"}});
 const read=async(request:Request)=>{const raw=await request.text();if(raw.length>300000)throw new HttpError(413,"This draft is too large.");return raw?JSON.parse(raw):{};};
@@ -17,6 +20,7 @@ export async function publicConferenceRequest(segments:string[],method:string,re
   const [, ,role,id,action,child]=segments,access=request.headers.get('x-beebizy-agenda-access')??'';
   if(role==='events'&&id) {
     if(!action&&method==='GET')return json(await agenda.publicEventAgenda(id));
+    if(action==='join'&&method==='POST')return json(await conferenceAccess.requestConferenceEntry(id,await read(request),request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null),202);
     if(action==='access'&&method==='POST'){const body=z.object({email:z.string()}).parse(await read(request));return json(await agenda.requestAgendaAccess(id,body.email,request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null));}
   }
   if(role==='feeds'&&id&&method==='GET')return new Response(await agenda.attendeeFeed(id.replace(/\.ics$/,'')),{headers:{"content-type":"text/calendar; charset=utf-8","cache-control":"private, no-store","referrer-policy":"no-referrer","x-robots-tag":"noindex","content-disposition":"inline; filename=my-agenda.ics"}});
@@ -49,6 +53,26 @@ export async function authenticatedConferenceRequest(ctx:RequestContext,segments
   if(!id&&method==='GET')return json(await workflow.listConferences(ctx));
   if(!id&&method==='POST')return json(await workflow.createConference(ctx,rawBody),201);
   if(id) {
+    if(action==='staff-access') {
+      if(method==='GET')return json(await conferenceAccess.myConferenceStaffRequest(ctx,id));
+      if(method==='POST')return json(await conferenceAccess.requestConferenceStaffAccess(ctx,id,rawBody),202);
+    }
+    if(action==='dashboard'&&method==='GET')return json(await administration.conferenceDashboard(ctx,id));
+    if(action==='attendees'&&method==='GET'){const q=new URL(request.url).searchParams;return json(await administration.conferenceRoster(ctx,id,{sessionId:q.get('sessionId')||undefined,search:q.get('search')||undefined,status:q.get('status')||undefined,offset:Number(q.get('offset')??0)}));}
+    if(action==='reports'&&child&&method==='GET')return json(await administration.conferenceReport(ctx,id,child));
+    if(action==='team') {
+      if(!child&&method==='GET')return json(await administration.conferenceTeam(ctx,id));
+      if(!child&&method==='PUT')return json(await administration.setConferenceAdmin(ctx,id,rawBody));
+      if(child==='invite'&&method==='POST')return json(await administration.inviteConferenceTeam(ctx,id,rawBody));
+    }
+    if(action==='access-requests') {
+      if(!child&&method==='GET')return json(await conferenceAccess.conferenceAccessQueue(ctx,id));
+      if(child&&method==='PUT')return json(await conferenceAccess.reviewConferenceAccess(ctx,id,child,rawBody));
+    }
+    if(action==='imports') {
+      if(method==='GET')return json(await conferenceImports.conferenceImportHistory(ctx,id));
+      if(method==='POST')return json(await conferenceImports.importConferenceAttendees(ctx,id,rawBody),201);
+    }
     if(!action&&method==='GET')return json(await workflow.conferenceWorkspace(ctx,id));
     if(!action&&method==='PUT')return json(await workflow.saveConference(ctx,id,rawBody));
     if(action==='publish'&&method==='POST'){const result=await workflow.publishConference(ctx,id,rawBody);await safelyQueueAttendeeCalendars(id);return json(result);}

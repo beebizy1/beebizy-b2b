@@ -17,9 +17,10 @@ interface Props {
   onSearch:()=>void;
   onPartner:(partner:ConferenceSponsor)=>void;
   onCalendar:()=>void;
+  entryRequestPath?:string;
   children:ReactNode;
 }
-export default function ConferenceLayout({data,demo,organizerPreview=false,section,selected,onSection,onMyAgenda,onSearch,onPartner,onCalendar,children}:Props){
+export default function ConferenceLayout({data,demo,organizerPreview=false,section,selected,onSection,onMyAgenda,onSearch,onPartner,onCalendar,entryRequestPath,children}:Props){
   const reduced=useReducedMotion(),portal='attendee' in data?data:null;
   const content=data.content??emptyConferenceContent();
   const unread=portal?.announcements?.filter(a=>!a.read).length??0;
@@ -28,7 +29,7 @@ export default function ConferenceLayout({data,demo,organizerPreview=false,secti
   return <div className="conf-shell" data-section={section}>
     <header className="conf-topbar">
       <a className="conf-brand" href={data.event.registrationPath}><span className="conf-brand-mark">{content.logoUrl?<img src={content.logoUrl} alt=""/>:<img src="/beebizy-logo.png" alt="Beebizy"/>}</span><span className="conf-brand-name">{data.event.title}<small>{date(data.event.startsAt,{year:'numeric'})}</small></span></a>
-      <DropdownMenu><DropdownMenuTrigger asChild><button className="conf-event-menu"><Menu size={17}/>Event menu{unread?<span className="conf-dot-count">{unread}</span>:null}</button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-60 bg-white p-2 text-[#202b28]"><DropdownMenuLabel>Explore the event</DropdownMenuLabel>{nav.map(item=><DropdownMenuItem key={item.id} className="min-h-11" onSelect={()=>onSection(item.id)}>{item.label}{item.id==='updates'&&unread?<span className="ml-auto">{unread} unread</span>:null}</DropdownMenuItem>)}<DropdownMenuSeparator/><DropdownMenuItem className="min-h-11" onSelect={onMyAgenda}>My agenda</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onCalendar}><CalendarDays size={16}/>Calendar options</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onSearch}><Search size={16}/>Search sessions</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+      <DropdownMenu><DropdownMenuTrigger asChild><button className="conf-event-menu"><Menu size={17}/>Event menu{unread?<span className="conf-dot-count">{unread}</span>:null}</button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-60 bg-white p-2 text-[#202b28]"><DropdownMenuLabel>Explore the event</DropdownMenuLabel>{nav.map(item=><DropdownMenuItem key={item.id} className="min-h-11" onSelect={()=>onSection(item.id)}>{item.label}{item.id==='updates'&&unread?<span className="ml-auto">{unread} unread</span>:null}</DropdownMenuItem>)}<DropdownMenuSeparator/>{entryRequestPath?<DropdownMenuItem asChild className="min-h-11"><a href={entryRequestPath}>Request event entry</a></DropdownMenuItem>:null}<DropdownMenuItem className="min-h-11" onSelect={onMyAgenda}>My agenda</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onCalendar}><CalendarDays size={16}/>Calendar options</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onSearch}><Search size={16}/>Search sessions</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
     </header>
     <div className="conf-stage">
       {section!=='agenda'?<aside className="conf-editorial-rail">

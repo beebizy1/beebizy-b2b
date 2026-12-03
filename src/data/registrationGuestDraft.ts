@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const registrationGuestDraftKeySchema = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
 /** Registered organizer editors share the same private user/workspace storage boundary. */
-export const privateEditorDraftKeySchema = z.string().max(160).regex(/^(?:vendor-[a-zA-Z0-9_-]{1,120}|competition-(?:new|(?:judge|message)-[a-zA-Z0-9_-]{1,100})|conference-(?:new|(?:(?:content|update)-)?evt_conference_[0-9a-f-]{36}))$/);
+export const privateEditorDraftKeySchema = z.string().max(160).regex(/^(?:vendor-[a-zA-Z0-9_-]{1,120}|competition-(?:new|(?:judge|message)-[a-zA-Z0-9_-]{1,100})|conference-(?:new|(?:(?:content|update|team|access|import|invites)-)?evt_conference_[0-9a-f-]{36}|session-evt_conference_[0-9a-f-]{36}-[0-9a-f-]{36}))$/);
 export const registrationGuestDraftSchema = z.object({
   values: z.record(z.string().max(200), z.string().max(200_000)).refine(value => Object.keys(value).length <= 125 && JSON.stringify(value).length <= 250_000, "Guest draft is too large."),
   revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),

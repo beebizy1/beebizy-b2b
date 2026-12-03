@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { csvCell, spreadsheetHtmlCell, spreadsheetText } from "./spreadsheet";
 
 describe("spreadsheet exports", () => {
-  it.each(["=SUM(A1:A2)", "+cmd", "-10+20", "@IMPORTXML(A1)"])("neutralizes formula-like text: %s", (value) => {
+  it.each(["=SUM(A1:A2)", "+cmd", "-10+20", "@IMPORTXML(A1)", "  =SUM(A1:A2)", "\t@IMPORTXML(A1)", "\r\n+cmd"])("neutralizes formula-like text: %s", (value) => {
     expect(spreadsheetText(value)).toBe(`'${value}`);
   });
 

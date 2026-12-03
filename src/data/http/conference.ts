@@ -4,6 +4,21 @@ export function conferenceHttp(client:Client,publicRequest:<T>(path:string,init?
   const pub=<T>(path:string,access='',method='GET',body?:unknown)=>publicRequest<T>(`/public/agenda${path}`,{method,headers:access?{'x-beebizy-agenda-access':access}:{},...(body===undefined?{}:{body:JSON.stringify(body)})});
   return {
     list:()=>client.get('/conferences'),create:(draft,creationId)=>client.post('/conferences',{draft,creationId}),
+    admin:{
+      dashboard:id=>client.get(`/conferences/${id}/dashboard`),
+      roster:(id,filter={})=>{const query=new URLSearchParams();for(const [key,value] of Object.entries(filter))if(value!==undefined&&value!=='')query.set(key,String(value));return client.get(`/conferences/${id}/attendees?${query}`);},
+      report:(id,kind)=>client.get(`/conferences/${id}/reports/${kind}`),
+      team:id=>client.get(`/conferences/${id}/team`),
+      setAdmin:(id,userId,enabled)=>client.put(`/conferences/${id}/team`,{userId,enabled}),
+      inviteTeam:(id,email)=>client.post(`/conferences/${id}/team/invite`,{email}),
+      imports:id=>client.get(`/conferences/${id}/imports`),
+      importAttendees:(id,metadata,rows)=>client.post(`/conferences/${id}/imports`,{...metadata,rows}),
+      requests:id=>client.get(`/conferences/${id}/access-requests`),
+      reviewRequest:(id,requestId,revision,decision)=>client.put(`/conferences/${id}/access-requests/${requestId}`,{revision,decision}),
+      myStaffRequest:id=>client.get(`/conferences/${id}/staff-access`),
+      requestStaffAccess:(id,draft)=>client.post(`/conferences/${id}/staff-access`,draft),
+      requestEntry:(token,draft)=>pub(`/events/${token}/join`,'','POST',draft),
+    },
     get:id=>client.get(`/conferences/${id}`),save:(id,revision,draft)=>client.put(`/conferences/${id}`,{revision,draft}),
     publish:(id,revision)=>client.post(`/conferences/${id}/publish`,{revision}),
     audience:(id,offset=0)=>client.get(`/conferences/${id}/audience?offset=${offset}`),

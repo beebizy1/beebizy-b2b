@@ -19,7 +19,7 @@ afterEach(() => { running.forEach(item => item.stop()); running.length = 0; vi.r
 describe("private organizer guest drafts", () => {
   it("accepts the keys used by every live conference editor",()=>{
     const eventId="evt_conference_00000000-0000-4000-8000-000000000001";
-    for(const key of ["conference-new",`conference-${eventId}`,`conference-content-${eventId}`,`conference-update-${eventId}`])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(true);
+    for(const key of ["conference-new",`conference-${eventId}`,`conference-content-${eventId}`,`conference-update-${eventId}`,`conference-team-${eventId}`,`conference-access-${eventId}`,`conference-import-${eventId}`,`conference-invites-${eventId}`,`conference-session-${eventId}-00000000-0000-4000-8000-000000000002`])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(true);
   });
   it("keeps existing editor keys valid without allowing unrelated or malformed namespaces",()=>{
     for(const key of ["vendor-new","vendor-vend_123","competition-new","competition-judge-judge_123","competition-message-program_123"])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(true);

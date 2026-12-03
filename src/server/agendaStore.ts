@@ -82,7 +82,7 @@ export async function createAgendaAccess(registrationId:string) {
   await db.insert(s.attendeeAgendaAccess).values({id,eventId:event.id,workspaceId:registration.workspaceId,registrationId,tokenHash:agendaHash(access),feedHash:agendaHash(agendaFeedToken(access)),expiresAt:new Date(Math.max(Date.now()+7*86400000,(event.endsAt??event.startsAt).getTime()+30*86400000))});
   return {id,access};
 }
-async function throttle(key:string,limit:number) {
+export async function throttleAgendaRequest(key:string,limit:number) {
   const result=await db.execute(sql`insert into attendee_agenda_requests(key) values(${key}) on conflict(key) do update set attempts=case when attendee_agenda_requests.window_at<now()-interval '1 hour' then 1 else attendee_agenda_requests.attempts+1 end,window_at=case when attendee_agenda_requests.window_at<now()-interval '1 hour' then now() else attendee_agenda_requests.window_at end where attendee_agenda_requests.window_at<now()-interval '1 hour' or attendee_agenda_requests.attempts<${limit} returning key`);
   return result.rows.length>0;
 }
@@ -90,7 +90,7 @@ export async function requestAgendaAccess(shareToken:string,rawEmail:string,ip:s
   const email=z.string().trim().email().max(320).parse(rawEmail).toLowerCase();
   const shared=await publicEventAgenda(shareToken);
   if(!process.env.RESEND_API_KEY?.trim()||!(process.env.EMAIL_FROM?.trim()||process.env.MAIL_FROM?.trim()))throw new HttpError(503,"Email delivery is unavailable right now. Please contact the event organizer for your private schedule link.");
-  if(!await throttle(agendaHash(`agenda-email:${shared.event.id}:${email}`),3)||(ip&&!await throttle(agendaHash(`agenda-ip:${ip}`),20)))return {message:agendaAccessMessage};
+  if(!await throttleAgendaRequest(agendaHash(`agenda-email:${shared.event.id}:${email}`),3)||(ip&&!await throttleAgendaRequest(agendaHash(`agenda-ip:${ip}`),20)))return {message:agendaAccessMessage};
   const [row]=await db.select({registrationId:s.registrations.id,name:s.guests.name}).from(s.registrations).innerJoin(s.guests,eq(s.registrations.guestId,s.guests.id)).where(and(eq(s.registrations.eventId,shared.event.id),eq(s.registrations.status,"confirmed"),sql`lower(trim(${s.guests.contact}))=${email}`)).limit(1);
   if(row){
     const grant=await createAgendaAccess(row.registrationId);

@@ -756,6 +756,14 @@ export function requireScopedRoute(
   // workspace-wide currency, time zone or branding.
   if (resource === "settings" && method === "GET") return;
   if (resource === "members" && method === "GET") return;
+  if (resource === "conferences") {
+    if (!resourceId && method === "GET") return;
+    if (resourceId !== eventId) throw new HttpError(404, "That conference is not available.");
+    // Conference endpoints check either delegated event management or the verified
+    // caller's own access request. Team permission changes still require an owner.
+    return;
+  }
+  if (resource === "editor-drafts" && resourceId?.match(/evt_conference_[0-9a-f-]{36}/)?.[0] === eventId) return;
 
   if (resource === "events") {
     if (!resourceId && method === "GET") return;

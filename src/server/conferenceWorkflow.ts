@@ -13,13 +13,14 @@ import { agendaOrigin, attendeeGoogleConfig } from "./agendaTokens.ts";
 import { createAgendaAccess } from "./agendaStore.ts";
 import { openToken, sealToken } from "./googleCalendar.ts";
 import { sendEmail } from "./notify.ts";
+import { requireConferenceManagement } from "./conferencePermissions.ts";
 
 function manage(ctx:RequestContext,eventId?:string) {
   if(eventId)requireEventAccess(ctx,eventId);else requireWorkspaceAccess(ctx);
   if(ctx.role!=='owner'&&ctx.role!=='admin')throw new HttpError(403,"Only an organization owner or administrator can manage conference publishing and invitations.");
 }
 export async function ownedConference(ctx:RequestContext,eventId:string) {
-  manage(ctx,eventId);
+  await requireConferenceManagement(ctx,eventId);
   const [row]=await db.select({config:s.conferenceContent,event:s.events}).from(s.conferenceContent).innerJoin(s.events,and(eq(s.events.id,s.conferenceContent.eventId),eq(s.events.workspaceId,s.conferenceContent.workspaceId))).where(and(eq(s.conferenceContent.eventId,eventId),eq(s.conferenceContent.workspaceId,ctx.workspaceId))).limit(1);
   if(!row?.config.setupDraft)throw new HttpError(404,"This conference is not available in your organization.");
   return row;
@@ -29,8 +30,7 @@ export async function conferenceWorkspace(ctx:RequestContext,eventId:string):Pro
   return {eventId,title:config.setupDraft!.title,revision:config.revision,publishedRevision:config.publishedRevision,draft:config.setupDraft!,publicPath:config.publishedRevision&&event.shareToken?`/conference/${event.shareToken}`:null,registrationPath:config.publishedRevision&&event.shareToken?`/e/${event.shareToken}`:null};
 }
 export async function listConferences(ctx:RequestContext) {
-  manage(ctx);
-  return (await db.select().from(s.conferenceContent).where(and(eq(s.conferenceContent.workspaceId,ctx.workspaceId),isNotNull(s.conferenceContent.setupDraft))).orderBy(desc(s.conferenceContent.updatedAt))).map(row=>({eventId:row.eventId,title:row.setupDraft!.title,revision:row.revision,publishedRevision:row.publishedRevision}));
+  return (await db.select().from(s.conferenceContent).where(and(eq(s.conferenceContent.workspaceId,ctx.workspaceId),isNotNull(s.conferenceContent.setupDraft),ctx.eventScopeId?eq(s.conferenceContent.eventId,ctx.eventScopeId):undefined,ctx.role==='member'?sql`exists(select 1 from conference_admins a where a.workspace_id=${ctx.workspaceId} and a.event_id=${s.conferenceContent.eventId} and a.user_id=${ctx.userId})`:undefined)).orderBy(desc(s.conferenceContent.updatedAt))).map(row=>({eventId:row.eventId,title:row.setupDraft!.title,revision:row.revision,publishedRevision:row.publishedRevision}));
 }
 export async function createConference(ctx:RequestContext,raw:unknown) {
   manage(ctx);const body=z.object({creationId:z.string().uuid(),draft:conferenceSetupSchema}).parse(raw),draft=body.draft;

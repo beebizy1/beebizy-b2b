@@ -24,6 +24,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -2092,3 +2093,46 @@ export const conferenceInvitations = pgTable("conference_invitations", {
   status:text("status").notNull().default("draft"),error:text("error"),
   sentAt:timestamp("sent_at",{withTimezone:true}),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[uniqueIndex("conference_invitation_registration_idx").on(t.eventId,t.registrationId),check("conference_invitation_status_check",sql`${t.status} in ('draft','sending','sent','failed')`)]);
+
+/** Event administration never upgrades a staff member's workspace-wide role. */
+export const conferenceAdmins = pgTable("conference_admins", {
+  id:id(), workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  eventId:text("event_id").notNull().references(()=>events.id,{onDelete:"cascade"}),
+  userId:text("user_id").notNull(), grantedBy:text("granted_by").notNull(), createdAt:createdAt(),
+},t=>[
+  uniqueIndex("conference_admin_event_user_idx").on(t.eventId,t.userId),
+  foreignKey({columns:[t.workspaceId,t.userId],foreignColumns:[workspaceMembers.workspaceId,workspaceMembers.userId]}).onDelete("cascade"),
+]);
+
+export const conferenceAccessRequests = pgTable("conference_access_requests", {
+  id:id(), workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  eventId:text("event_id").notNull().references(()=>events.id,{onDelete:"cascade"}),
+  kind:text("kind").notNull(), requesterUserId:text("requester_user_id"),
+  name:text("name").notNull(), email:text("email").notNull(), reason:text("reason").notNull().default(""),
+  status:text("status").notNull().default("pending"), revision:integer("revision").notNull().default(1),
+  registrationId:text("registration_id").references(()=>registrations.id,{onDelete:"set null"}),
+  requestedAt:timestamp("requested_at",{withTimezone:true}).notNull().defaultNow(),
+  reviewedAt:timestamp("reviewed_at",{withTimezone:true}), reviewedBy:text("reviewed_by"),
+},t=>[
+  index("conference_access_queue_idx").on(t.workspaceId,t.eventId,t.status,t.requestedAt),
+  uniqueIndex("conference_access_pending_email_idx").on(t.eventId,t.kind,t.email).where(sql`${t.status}='pending'`),
+  uniqueIndex("conference_access_pending_staff_idx").on(t.eventId,t.requesterUserId).where(sql`${t.kind}='staff' and ${t.status}='pending'`),
+  check("conference_access_kind_check",sql`${t.kind} in ('attendee','staff') and ((${t.kind}='staff' and ${t.requesterUserId} is not null) or (${t.kind}='attendee' and ${t.requesterUserId} is null))`),
+  check("conference_access_status_check",sql`${t.status} in ('pending','approved','declined')`),
+]);
+
+/** Only committed import batches are completed; retries retain their original request id. */
+export const conferenceImportBatches = pgTable("conference_import_batches", {
+  id:id(), workspaceId:text("workspace_id").notNull().references(()=>workspaces.id,{onDelete:"cascade"}),
+  eventId:text("event_id").notNull().references(()=>events.id,{onDelete:"cascade"}),
+  importedBy:text("imported_by").notNull(), fileName:text("file_name").notNull(), contentHash:text("content_hash").notNull(),
+  status:text("status").notNull(), rowCount:integer("row_count").notNull(),
+  importedCount:integer("imported_count").notNull().default(0),peopleCount:integer("people_count").notNull().default(0),
+  skippedCount:integer("skipped_count").notNull().default(0),attempts:integer("attempts").notNull().default(1),
+  registrationIds:jsonb("registration_ids").$type<string[]>().notNull().default([]),error:text("error"),
+  createdAt:createdAt(),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[
+  index("conference_import_event_idx").on(t.workspaceId,t.eventId,t.createdAt),
+  check("conference_import_status_check",sql`${t.status} in ('completed','failed')`),
+  check("conference_import_counts_check",sql`${t.rowCount} between 1 and 2000 and ${t.importedCount}>=0 and ${t.skippedCount}>=0 and ${t.peopleCount}>=0 and ${t.attempts}>0`),
+]);
