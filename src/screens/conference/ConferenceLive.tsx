@@ -4,6 +4,7 @@ import { useData } from "@/data/provider";
 import type { AgendaSession, AttendeePortal, PublicAgenda } from "@/data/attendeeAgenda";
 import ConferenceApp from "./ConferenceApp";
 import SessionRatingDialog from "./SessionRatingDialog";
+import VisitorConferenceAgenda from "./VisitorConferenceAgenda";
 import "./conference.css";
 function isAttendee(value:PublicAgenda|AttendeePortal):value is AttendeePortal {
   return 'attendee' in value&&'choices' in value&&'calendar' in value;
@@ -33,6 +34,7 @@ export default function ConferenceLive({token,id}:{token?:string;id?:string}) {
   if(query.isPending)return <div className="conference-app"><main className="conf-access-state" role="status">Opening your conference…</main></div>;
   if(query.isError||!data)return <div className="conference-app"><main className="conf-access-state"><img src="/beebizy-logo.png" alt="Beebizy"/><h1>This link needs another look.</h1><p>{query.error instanceof Error?query.error.message:'This conference is not available.'}</p><button className="conf-ink-button" onClick={()=>void query.refetch()}>Try again</button></main></div>;
   const portal=isAttendee(data)?data:null;
+  if(!portal)return <VisitorConferenceAgenda key={data.event.id} data={data}/>;
   const update=(next:AttendeePortal)=>{cache.setQueryData(key,next);};
   const calendarResult=new URLSearchParams(window.location.search).get('calendar');
   return <><ConferenceApp data={data} initialView={portal?.choices.some(choice=>choice.selected)?'mine':'full'} error={calendarResult==='error'?'Google Calendar could not be connected. Open Sync calendar to try again. Your agenda is still saved.':undefined}
