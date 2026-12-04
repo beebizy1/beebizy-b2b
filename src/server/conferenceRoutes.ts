@@ -5,6 +5,7 @@ import * as s from "./schema.ts";
 import { HttpError, type RequestContext } from "./auth.ts";
 import * as workflow from "./conferenceWorkflow.ts";
 import * as agenda from "./agendaStore.ts";
+import * as community from "./conferenceCommunity.ts";
 import * as feedback from "./conferenceFeedback.ts";
 import { beginAttendeeGoogle, disconnectAttendeeGoogle, syncAttendeeGoogle } from "./attendeeGoogle.ts";
 import { safelyQueueAttendeeCalendars } from "./attendeeCalendarJobs.ts";
@@ -20,12 +21,22 @@ export async function publicConferenceRequest(segments:string[],method:string,re
   const [, ,role,id,action,child]=segments,access=request.headers.get('x-beebizy-agenda-access')??'';
   if(role==='events'&&id) {
     if(!action&&method==='GET')return json(await agenda.publicEventAgenda(id));
+    if(action==='speakers'&&method==='GET'){
+      const data=await agenda.publicEventAgenda(id);
+      return json(await community.directory(data.event.id));
+    }
     if(action==='join'&&method==='POST')return json(await conferenceAccess.requestConferenceEntry(id,await read(request),request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null),202);
     if(action==='access'&&method==='POST'){const body=z.object({email:z.string()}).parse(await read(request));return json(await agenda.requestAgendaAccess(id,body.email,request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null));}
   }
   if(role==='feeds'&&id&&method==='GET')return new Response(await agenda.attendeeFeed(id.replace(/\.ics$/,'')),{headers:{"content-type":"text/calendar; charset=utf-8","cache-control":"private, no-store","referrer-policy":"no-referrer","x-robots-tag":"noindex","content-disposition":"inline; filename=my-agenda.ics"}});
   if(role==='attendees'&&id) {
     if(!action&&method==='GET')return json(await agenda.attendeePortal(id,access));
+    if(action==='community'){
+      if(child==='draft'&&method==='GET')return json(await community.messageDraft(id,access));
+      if(child==='draft'&&method==='PUT')return json(await community.messageDraft(id,access,await read(request)));
+      if(!child&&method==='GET')return json(await community.communityState(id,access));
+      if(!child&&method==='POST')return json(await community.communityWrite(id,access,await read(request)));
+    }
     if(action==='choices'&&method==='PUT'){const body=z.object({sessionId:z.string().uuid(),selected:z.boolean()}).parse(await read(request));const result=await agenda.chooseAttendeeSession(id,access,body.sessionId,body.selected);await safelyQueueAttendeeCalendars(undefined,result.registrationId);return json(result.portal);}
     if(action==='google'&&method==='POST') {
       if(child==='connect')return json(await beginAttendeeGoogle(id,access));
@@ -53,6 +64,11 @@ export async function authenticatedConferenceRequest(ctx:RequestContext,segments
   if(!id&&method==='GET')return json(await workflow.listConferences(ctx));
   if(!id&&method==='POST')return json(await workflow.createConference(ctx,rawBody),201);
   if(id) {
+    if(action==='speakers'&&method==='GET'){
+      await workflow.ownedConference(ctx,id);
+      return json((await db.select().from(s.conferencePeople).where(eq(s.conferencePeople.eventId,id))).filter(person=>person.speaker).map(({registrationId,speaker,title,bio,photo,sessionIds})=>({registrationId,speaker,title,bio,photo,sessionIds})));
+    }
+    if(action==='speakers'&&method==='PUT')return json(await community.publishSpeaker(ctx,id,rawBody));
     if(action==='staff-access') {
       if(method==='GET')return json(await conferenceAccess.myConferenceStaffRequest(ctx,id));
       if(method==='POST')return json(await conferenceAccess.requestConferenceStaffAccess(ctx,id,rawBody),202);

@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, CalendarDays, Map, MapPin, Menu, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { SocialPage } from "./CommunityRoom";
 import type { ReactNode } from "react";
 import type { AgendaSession, AttendeePortal, PublicAgenda } from "@/data/attendeeAgenda";
 import { emptyConferenceContent, type ConferenceSponsor } from "@/data/conference";
 
-export type ConferenceSection="agenda"|"sponsors"|"exhibitors"|"map"|"updates";
+export type ConferenceSection="agenda"|"sponsors"|"exhibitors"|"map"|"updates"|SocialPage;
 interface Props {
   data:PublicAgenda|AttendeePortal;
   demo:boolean;
@@ -25,11 +26,11 @@ export default function ConferenceLayout({data,demo,organizerPreview=false,secti
   const content=data.content??emptyConferenceContent();
   const unread=portal?.announcements?.filter(a=>!a.read).length??0;
   const date=(value:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-US',{...options,timeZone:data.event.timeZone}).format(new Date(value));
-  const nav=[{id:'agenda',label:'Agenda'},{id:'sponsors',label:'Sponsors'},{id:'exhibitors',label:'Exhibitors'},{id:'map',label:'Venue map'},{id:'updates',label:'Updates'}] as const;
+  const nav=[{id:'agenda',label:'Agenda'},{id:'sponsors',label:'Sponsors'},{id:'exhibitors',label:'Exhibitors'},{id:'map',label:'Venue map'},{id:'updates',label:'Updates'},{id:'speakers',label:'Speakers'},{id:'community',label:'Community board'},{id:'questions',label:'Panel Q&A'},{id:'networking',label:'Networking'},{id:'inbox',label:'Private messages'}] as const;
   return <div className="conf-shell" data-section={section}>
     <header className="conf-topbar">
       <a className="conf-brand" href={data.event.registrationPath}><span className="conf-brand-mark">{content.logoUrl?<img src={content.logoUrl} alt=""/>:<img src="/beebizy-logo.png" alt="Beebizy"/>}</span><span className="conf-brand-name">{data.event.title}<small>{date(data.event.startsAt,{year:'numeric'})}</small></span></a>
-      <DropdownMenu><DropdownMenuTrigger asChild><button className="conf-event-menu"><Menu size={17}/>Event menu{unread?<span className="conf-dot-count">{unread}</span>:null}</button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-60 bg-white p-2 text-[#202b28]"><DropdownMenuLabel>Explore the event</DropdownMenuLabel>{nav.map(item=><DropdownMenuItem key={item.id} className="min-h-11" onSelect={()=>onSection(item.id)}>{item.label}{item.id==='updates'&&unread?<span className="ml-auto">{unread} unread</span>:null}</DropdownMenuItem>)}<DropdownMenuSeparator/>{entryRequestPath?<DropdownMenuItem asChild className="min-h-11"><a href={entryRequestPath}>Request event entry</a></DropdownMenuItem>:null}<DropdownMenuItem className="min-h-11" onSelect={onMyAgenda}>My agenda</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onCalendar}><CalendarDays size={16}/>Calendar options</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onSearch}><Search size={16}/>Search sessions</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+      <DropdownMenu><DropdownMenuTrigger asChild><button className="conf-event-menu"><Menu size={17}/>Event menu{unread?<span className="conf-dot-count">{unread}</span>:null}</button></DropdownMenuTrigger><DropdownMenuContent align="end" className="max-h-[78dvh] overflow-y-auto w-60 bg-white p-2 text-[#202b28]"><DropdownMenuLabel>Explore the event</DropdownMenuLabel>{nav.map(item=><DropdownMenuItem key={item.id} className="min-h-11" onSelect={()=>onSection(item.id)}>{item.label}{item.id==='updates'&&unread?<span className="ml-auto">{unread} unread</span>:null}</DropdownMenuItem>)}<DropdownMenuSeparator/>{entryRequestPath?<DropdownMenuItem asChild className="min-h-11"><a href={entryRequestPath}>Request event entry</a></DropdownMenuItem>:null}<DropdownMenuItem className="min-h-11" onSelect={onMyAgenda}>My agenda</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onCalendar}><CalendarDays size={16}/>Calendar options</DropdownMenuItem><DropdownMenuItem className="min-h-11" onSelect={onSearch}><Search size={16}/>Search sessions</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
     </header>
     <div className="conf-stage">
       {section!=='agenda'?<aside className="conf-editorial-rail">

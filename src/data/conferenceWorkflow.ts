@@ -1,3 +1,5 @@
+import type { CommunityInput, CommunityState, PersonCard, SpeakerInput } from "./conferenceCommunity";
+import type { RegistrationGuestDraft } from "./registrationGuestDraft";
 import type { AgendaRepository, AttendeePortal, PublicAgenda } from "./attendeeAgenda";
 import type { ConferenceRepository } from "./conference";
 import type { ConferenceSetupDraft } from "./conferenceSetup";
@@ -23,5 +25,14 @@ export interface ConferenceWorkflowRepository {
   agenda:AgendaRepository;
   conference:ConferenceRepository;
   calendarStatus(id:string,access:string):Promise<AttendeePortal>;
+  social: {
+    speakers(token:string):Promise<PersonCard[]>;
+    speakerList(eventId:string):Promise<SpeakerInput[]>;
+    publishSpeaker(eventId:string,input:SpeakerInput,original:SpeakerInput|null):Promise<{ok:boolean}>;
+    state(id:string,access:string):Promise<CommunityState>;
+    write(id:string,access:string,input:CommunityInput):Promise<{ok:boolean}>;
+    draft(id:string,access:string):Promise<RegistrationGuestDraft|null>;
+    saveDraft(id:string,access:string,draft:RegistrationGuestDraft):Promise<RegistrationGuestDraft>;
+  };
   admin:ConferenceAdministrationRepository;
 }

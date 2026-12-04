@@ -4,6 +4,15 @@ export function conferenceHttp(client:Client,publicRequest:<T>(path:string,init?
   const pub=<T>(path:string,access='',method='GET',body?:unknown)=>publicRequest<T>(`/public/agenda${path}`,{method,headers:access?{'x-beebizy-agenda-access':access}:{},...(body===undefined?{}:{body:JSON.stringify(body)})});
   return {
     list:()=>client.get('/conferences'),create:(draft,creationId)=>client.post('/conferences',{draft,creationId}),
+    social:{
+      speakers:token=>pub(`/events/${token}/speakers`),
+      speakerList:id=>client.get(`/conferences/${id}/speakers`),
+      publishSpeaker:(id,input,original)=>client.put(`/conferences/${id}/speakers`,{input,original}),
+      state:(id,access)=>pub(`/attendees/${id}/community`,access),
+      write:(id,access,input)=>pub(`/attendees/${id}/community`,access,'POST',input),
+      draft:(id,access)=>pub(`/attendees/${id}/community/draft`,access),
+      saveDraft:(id,access,draft)=>pub(`/attendees/${id}/community/draft`,access,'PUT',draft),
+    },
     admin:{
       dashboard:id=>client.get(`/conferences/${id}/dashboard`),
       roster:(id,filter={})=>{const query=new URLSearchParams();for(const [key,value] of Object.entries(filter))if(value!==undefined&&value!=='')query.set(key,String(value));return client.get(`/conferences/${id}/attendees?${query}`);},

@@ -2136,3 +2136,27 @@ export const conferenceImportBatches = pgTable("conference_import_batches", {
   check("conference_import_status_check",sql`${t.status} in ('completed','failed')`),
   check("conference_import_counts_check",sql`${t.rowCount} between 1 and 2000 and ${t.importedCount}>=0 and ${t.skippedCount}>=0 and ${t.peopleCount}>=0 and ${t.attempts}>0`),
 ]);
+
+/** Only opted-in people enter the attendee directory. Speakers are designated by an organizer. */
+export const conferencePeople = pgTable("conference_people", {
+  id: id(),
+  eventId: text("event_id").notNull().references(() => events.id, {onDelete:"cascade"}),
+  registrationId: text("registration_id").notNull().unique().references(() => registrations.id, {onDelete:"cascade"}),
+  networking: boolean("networking").notNull().default(false),
+  speaker: boolean("speaker").notNull().default(false),
+  title: text("title").notNull().default(""),
+  bio: text("bio").notNull().default(""),
+  photo: text("photo").notNull().default(""),
+  sessionIds: jsonb("session_ids").$type<string[]>().notNull().default([]),
+}, t => [index("conference_people_event_idx").on(t.eventId)]);
+
+export const conferencePosts = pgTable("conference_posts", {
+  id: id(),
+  eventId: text("event_id").notNull().references(() => events.id, {onDelete:"cascade"}),
+  author: text("author").notNull().references(() => registrations.id, {onDelete:"cascade"}),
+  recipient: text("recipient").references(() => registrations.id, {onDelete:"cascade"}),
+  sessionId: text("session_id").references(() => eventSessions.id, {onDelete:"cascade"}),
+  parent: text("parent"),
+  body: text("body").notNull(),
+  createdAt: createdAt(),
+}, t => [index("conference_posts_event_time_idx").on(t.eventId,t.createdAt)]);

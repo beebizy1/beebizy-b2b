@@ -13,13 +13,14 @@ import type { AttendeePortal, PublicAgenda } from "@/data/attendeeAgenda";
 import type { SetupSession } from "@/data/conferenceSetup";
 import ConferenceApp from "./ConferenceApp";
 import ConferenceSessionEditor from "./ConferenceSessionEditor";
+import { EventBranding, SpeakerAdmin } from "./ConferencePeopleAdmin";
 import ConferenceInvitations from "./ConferenceInvitations";
 import ConferenceReportDownloads from "./ConferenceReportDownloads";
 import ConferenceAdminImports from "./ConferenceAdminImports";
 import { ConferenceAccessQueue, ConferenceTeamPanel } from "./ConferenceAdminAccess";
 import "./conference-admin.css";
 
-const navigation=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'sessions',label:'Sessions',icon:CalendarDays},{id:'attendees',label:'Attendees',icon:Users},{id:'updates',label:'Updates',icon:Bell},{id:'reports',label:'Reports',icon:Download},{id:'team',label:'Team',icon:UserRoundCog},{id:'imports',label:'Imports',icon:FileUp},{id:'access',label:'Access requests',icon:ShieldCheck}] as const;
+const navigation=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'sessions',label:'Sessions',icon:CalendarDays},{id:'attendees',label:'Attendees',icon:Users},{id:'updates',label:'Updates',icon:Bell},{id:'reports',label:'Reports',icon:Download},{id:'team',label:'Team',icon:UserRoundCog},{id:'imports',label:'Imports',icon:FileUp},{id:'access',label:'Access requests',icon:ShieldCheck},{id:'branding',label:'Branding',icon:LayoutDashboard},{id:'speakers',label:'Speakers',icon:Users}] as const;
 function format(stamp:string,zone:string){try{return new Intl.DateTimeFormat('en-US',{timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(stamp));}catch{return 'Check the session time';}}
 function errorText(error:unknown){return error instanceof Error?error.message:'This information could not load. Try again.';}
 export default function ConferenceDashboard({record,section='overview'}:{record:ConferenceWorkspace;section?:string}){
@@ -42,6 +43,8 @@ export default function ConferenceDashboard({record,section='overview'}:{record:
       {active==='sessions'?<section><h2 className="cm-section-title">Sessions and sign-ups</h2><p className="cm-intro">See who signed up, or edit a session’s details. Saved edits stay private until you review and publish. Sign-up counts use the live attendee agenda.</p><div className="cm-stack">{[...record.draft.sessions].sort((a,b)=>`${a.date}T${a.start}`.localeCompare(`${b.date}T${b.start}`)||a.title.localeCompare(b.title)).map(session=>{const live=summary.data.sessions.find(item=>item.id===session.id);return <article className="cm-card" key={session.id}><div className="cm-row-top"><div><h3>{session.title||'Untitled session'}</h3><p>{session.date} · {session.start} - {session.end} · {record.draft.timeZone.replaceAll('_',' ')}<br/>{session.speaker||'No speaker added'}{session.room?` · ${session.room}`:''}</p></div><span className={`cm-badge ${live?.status==='published'?'':'warn'}`}>{live?.status==='published'?`${live.reserved} signed up`:'Draft session'}</span></div>{live?.status==='published'?<p className="cm-note">Live time: {format(live.startsAt,summary.data.timeZone)}. {live.capacity===null?'No capacity limit':`${live.reserved} of ${live.capacity} places reserved`}. Session sign-ups count registrations, not event check-ins.</p>:null}<div className="cm-actions"><button className="cm-secondary" onClick={()=>setEditing(session)}>Edit time, speaker or details</button>{live?<Link className="cm-secondary" href={`${base}/attendees?sessionId=${encodeURIComponent(session.id)}`}>See signed-up attendees <ArrowRight size={15}/></Link>:null}</div></article>;})}{!record.draft.sessions.length?<div className="cm-empty"><p>No sessions added yet.</p><Link href={`${base}/setup`} className="cm-primary">Build the agenda</Link></div>:null}</div></section>:null}
       {active==='attendees'?<ConferenceAttendees key={id} eventId={id} record={record} data={summary.data} onChanged={changed}/>:null}
       {active==='updates'?<ConferenceUpdateManager eventId={id} sessions={summary.data.sessions}/>:null}
+      {active==='speakers'?<SpeakerAdmin eventId={id} sessions={summary.data.sessions}/>:null}
+      {active==='branding'?<EventBranding eventId={id}/>:null}
       {active==='reports'?<ConferenceReportDownloads eventId={id} eventTitle={record.title} summary={summary.data}/>:null}
       {active==='team'?<ConferenceTeamPanel eventId={id}/>:null}
       {active==='imports'?<ConferenceAdminImports eventId={id} onChanged={changed}/>:null}

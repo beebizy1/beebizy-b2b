@@ -5,19 +5,22 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { agendaDays, chosenSessions, sessionDay, sessionsOverlap, type AgendaChoice, type AgendaSession, type AttendeePortal, type PublicAgenda } from "@/data/attendeeAgenda";
 import { emptyConferenceContent, streamEmbed, type ConferenceExhibitor, type ConferenceSponsor } from "@/data/conference";
 import VenueMap from "./VenueMap";
-import ConferenceLayout from "./ConferenceLayout";
+import ConferenceLayout, { type ConferenceSection } from "./ConferenceLayout";
+import CommunityRoom, {type SocialAccess} from "./CommunityRoom";
+import "./community.css";
 import SessionDetails from "./SessionDetails";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import "./conference.css";
 import "./conference-blocks.css";
 
-type Section="agenda"|"sponsors"|"exhibitors"|"map"|"updates";
+type Section=ConferenceSection;
 interface Props {
   data:PublicAgenda|AttendeePortal;
   demo?:boolean;
   onWelcome?:()=>void;
   onOrganizer?:()=>void;
   organizerPreview?:boolean;
+  socialAccess?:SocialAccess;
   initialSection?:Section;
   initialView?:"full"|"mine";
   error?:string;
@@ -33,10 +36,11 @@ interface Props {
   onRate?:(session:AgendaSession)=>void;
 }
 const isExhibitor=(item:ConferenceSponsor|ConferenceExhibitor):item is ConferenceExhibitor=>"booth" in item;
-export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialSection="agenda",initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
+export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialSection="agenda",socialAccess,initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
   const reduced=useReducedMotion();const portal="attendee" in data?data:null;
   const content=data.content??emptyConferenceContent();
   const devicePlan=!portal&&Boolean(onChoose);
+  const [questionSession,setQuestionSession]=useState('');
   const [section,setSection]=useState<Section>(initialSection),[view,setView]=useState<"full"|"mine">(initialView);
   const [day,setDay]=useState(""),[search,setSearch]=useState(""),[track,setTrack]=useState("all"),[expanded,setExpanded]=useState("");
   const [searchOpen,setSearchOpen]=useState(false);
@@ -113,6 +117,7 @@ export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganiz
               <motion.button className={`conf-add ${added?'selected':''}`} aria-label={`${added?'Remove':'Add'} ${session.title} ${added?'from':'to'} My agenda`} aria-pressed={added} disabled={Boolean(busy)||(!added&&full)} onClick={event=>void choose(session,event.currentTarget)} whileTap={reduced?{}:{scale:.97}}><AnimatePresence initial={false} mode="wait"><motion.span key={busy===session.id?'saving':added?'added':'add'} initial={reduced?false:{opacity:0,rotate:-60,scale:.6}} animate={{opacity:1,rotate:0,scale:1}} exit={reduced?{}:{opacity:0,scale:.6}} transition={{duration:.13}}>{busy===session.id?<span className="text-[9px]">…</span>:added?<Check size={14}/>:<Plus size={15}/>}</motion.span></AnimatePresence><span className="conf-add-label">{busy===session.id?'Saving…':added?'Added to my agenda':full?'Fully booked':'Add to my agenda'}</span></motion.button>
               <div className="conf-session-meta"><span><Clock3 size={11}/>{time(session.startsAt)} - {time(session.endsAt)}</span>{session.room?<button onClick={()=>showMap(session.room)}><MapPin size={11}/>{session.room}</button>:null}{full&&!added?<span>Fully booked</span>:session.capacity!==null?<span>{Math.max(0,session.capacity-session.reserved)} places left</span>:null}</div>
               {session.speaker?<div className="conf-session-person">With {session.speaker}</div>:null}
+              {open?<button className="conf-text-button" onClick={()=>{setQuestionSession(session.id);setSection('questions');}}>Panel Q&amp;A</button>:null}
               <AnimatePresence initial={false}>{open?<SessionDetails session={session} onClose={()=>{setExpanded('');document.querySelector<HTMLElement>(`[data-session-open="${CSS.escape(session.id)}"]`)?.focus();}} onMap={()=>showMap(session.room)} onRate={onRate&&added&&(demo||Date.parse(session.startsAt)<=Date.now())?()=>onRate(session):undefined} onWatch={()=>setStream(session)}/>:null}</AnimatePresence>
 
             </motion.article>;
@@ -123,6 +128,7 @@ export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganiz
       {section==='map'?<main className="conf-section-page"><h1>Venue map</h1><p className="conf-section-intro">{content.venueName?`${content.venueName}. `:''}Session rooms, partner booths, and the little things in between.</p><VenueMap maps={content.maps} focus={mapFocus}/></main>:null}
       {section==='updates'?<main className="conf-section-page"><div className="flex flex-wrap items-start justify-between gap-4"><div><h1>Event updates</h1><p className="conf-section-intro">Schedule changes and announcements, together in one place.</p></div>{unread&&onReadUpdates?<button className="conf-outline-button" onClick={()=>void onReadUpdates(portal!.announcements!.filter(a=>!a.read).map(a=>a.id)).catch(e=>setMessage(String(e)))}>Mark all as read <Check size={12}/></button>:null}</div>{!portal?<div className="conf-empty">Open your private attendee link to see event updates.<br/>{onRequestLink?<button className="conf-outline-button mt-4" onClick={()=>setAccessOpen(true)}>Recover my registered agenda <ArrowRight size={12}/></button>:null}</div>:!portal.announcements?.length?<div className="conf-empty">You’re all caught up. Event announcements will appear here.</div>:portal.announcements.map(a=><article className="conf-update" key={a.id}><span className="conf-update-icon"><Bell size={15}/></span><div><h2>{a.title}{!a.read?<span className="conf-unread" aria-label="Unread"/>:null}</h2><p>{a.body}</p></div><time>{date(a.publishedAt,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></article>)}</main>:null}
 
+      {(section==='speakers'||section==='community'||section==='questions'||section==='networking'||section==='inbox')?<CommunityRoom page={section} sessions={sessions} token={entryRequestPath?.split('/')[2]} auth={socialAccess} selectedSession={questionSession} onPage={setSection} registrationPath={data.event.registrationPath}/>:null}
     </ConferenceLayout>
     <AnimatePresence>{notice?<motion.div className="conf-toast" role="status" initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0}}><Check size={15}/>{notice}</motion.div>:null}</AnimatePresence>
     <AnimatePresence>{flight?<motion.div key={flight.id} aria-hidden="true" className="conf-flight" initial={{x:flight.from.x,y:flight.from.y,opacity:0,scale:.6}} animate={{x:[flight.from.x,(flight.from.x+flight.to.x)/2,flight.to.x],y:[flight.from.y,Math.min(flight.from.y,flight.to.y)-35,flight.to.y],opacity:[0,1,0],scale:[.6,.85,.2]}} transition={{duration:.64,times:[0,.55,1],ease:[.22,1,.36,1]}} onAnimationComplete={()=>setFlight(current=>current?.id===flight.id?null:current)}><span className="conf-bee"/></motion.div>:null}</AnimatePresence>
