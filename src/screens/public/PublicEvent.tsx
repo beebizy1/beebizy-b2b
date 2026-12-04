@@ -21,7 +21,7 @@ import { pageAtApparelCutoff } from "@/data/eventOperations";
 import { useEventByShareToken, usePublicRegistration, usePublicTicketOrderStatus, usePublicVolunteerSignup, usePurchaseTickets } from "@/data/hooks";
 import { formatMoney } from "@/data/money";
 import { formatClockTime, formatInZone, timeZoneLabel } from "@/lib/datetime";
-import { SCHOOL_GRADES, type Event, type PublicRegistrationResult, type SchoolGrade } from "@/data/entities";
+import { SCHOOL_GRADES, type Event, type PublicEventPayload, type PublicRegistrationResult, type SchoolGrade } from "@/data/entities";
 import { normalizeAuctionPageSettings } from "@/data/auctionSettings";
 import { eventDayOptions, formatEventDayLabel } from "@/data/eventDays";
 import { normalizeRegistrationPage, registrationPageTemplate, publicRegistrationHref, footerBannerImage, rsvpConfirmationCopy } from "@/data/registrationPage";
@@ -29,18 +29,23 @@ import { recoverPublicRsvpDraft } from "@/data/publicRegistrationIdentity";
 import { preparePublicRsvpParty } from "@/data/publicRsvpParty";
 import AdditionalRsvpGuests, { RsvpQuestions } from "./AdditionalRsvpGuests";
 
-export function PublicFrame({ children, event, wide = false, token, invitationToken = null, activeInfoPageId = null }: { children: React.ReactNode; event?: Event; wide?: boolean; token?: string; invitationToken?: string | null; activeInfoPageId?: string | null }) {
+export function PublicFrame({ children, event, shared, wide = false, token, invitationToken = null, activeInfoPageId = null }: { children: React.ReactNode; event?: Event; shared?: PublicEventPayload; wide?: boolean; token?: string; invitationToken?: string | null; activeInfoPageId?: string | null }) {
   const settings = normalizeRegistrationPage(event?.registrationPage);
   const template = registrationPageTemplate(settings.template);
-  const style = { backgroundColor: template.background } as CSSProperties;
+  const style = { backgroundColor: shared?.conferencePublished ? "#FFFFFF" : template.background } as CSSProperties;
   const eventPath = token ? invitationAwarePath(`/e/${token}`, invitationToken) : null;
   const sectionPath = (hash: string) => eventPath ? `${eventPath}${hash}` : hash;
+  const conferencePath = shared?.conferencePublished && token ? `/conference/${encodeURIComponent(token)}` : null;
+  const hasAgenda = Boolean(shared?.agenda.length || settings.agendaIntroduction);
+  const hasSponsors = Boolean(shared?.sponsors.length);
+  const agendaHref = hasAgenda ? sectionPath("#agenda") : conferencePath;
+  const sponsorsHref = hasSponsors ? sectionPath("#sponsors") : conferencePath && `${conferencePath}?section=sponsors`;
   return (
     <div className="min-h-dvh" style={style}>
       <header className="border-b border-black/5 bg-white/85 backdrop-blur">
         <div className={cn("mx-auto px-6", wide ? "max-w-7xl" : "max-w-4xl")}>
-          <div className="flex items-center justify-between py-5"><BrandLogo size="sm" />{event && wide ? <Button asChild size="sm"><a href={sectionPath("#register")}>Register</a></Button> : event ? <span className="text-xs font-semibold uppercase tracking-[0.15em]" style={{ color: settings.accentColor }}>Registration</span> : null}</div>
-          {event && wide && token ? <nav aria-label="Event page" className="flex gap-2 overflow-x-auto pb-4 text-sm font-semibold text-slate-700"><Link href={eventPath!} className={cn("shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950", activeInfoPageId === null && "bg-black/5 text-slate-950")}>Event</Link>{settings.infoPages.map((page) => <Link key={page.id} href={invitationAwarePath(`/e/${token}/info/${encodeURIComponent(page.id)}`, invitationToken)} className={cn("shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950", activeInfoPageId === page.id && "bg-black/5 text-slate-950")}>{page.navLabel}</Link>)}{settings.showAgenda ? <a href={sectionPath("#agenda")} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Agenda</a> : null}{settings.showSpeakers && settings.speakers.length > 0 ? <a href={sectionPath("#speakers")} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Speakers</a> : null}{settings.showSponsors ? <a href={sectionPath("#sponsors")} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Sponsors</a> : null}</nav> : null}
+          <div className="flex items-center justify-between py-5">{shared?.conferenceLogo?<img src={shared.conferenceLogo} alt={event?.title||'Event logo'} className="h-10 max-w-40 object-contain"/>:<BrandLogo size="sm" />}{event && wide ? <Button asChild size="sm"><a href={sectionPath("#register")}>Register</a></Button> : event ? <span className="text-xs font-semibold uppercase tracking-[0.15em]" style={{ color: settings.accentColor }}>Registration</span> : null}</div>
+          {event && wide && token ? <nav aria-label="Event page" className="flex gap-2 overflow-x-auto pb-4 text-sm font-semibold text-slate-700"><Link href={eventPath!} className={cn("shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950", activeInfoPageId === null && "bg-black/5 text-slate-950")}>Event</Link>{settings.infoPages.map((page) => <Link key={page.id} href={invitationAwarePath(`/e/${token}/info/${encodeURIComponent(page.id)}`, invitationToken)} className={cn("shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950", activeInfoPageId === page.id && "bg-black/5 text-slate-950")}>{page.navLabel}</Link>)}{settings.showAgenda && agendaHref ? <a href={agendaHref} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Agenda</a> : null}{settings.showSpeakers && settings.speakers.length > 0 ? <a href={sectionPath("#speakers")} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Speakers</a> : null}{settings.showSponsors && sponsorsHref ? <a href={sponsorsHref} className="shrink-0 rounded-full px-3 py-1.5 hover:bg-black/5 hover:text-slate-950">Sponsors</a> : null}</nav> : null}
         </div>
       </header>
       <main className={wide ? "" : "mx-auto max-w-4xl px-6 py-10"}>{children}</main>
@@ -147,7 +152,7 @@ export function PublicEventPage({ token }: { token: string }) {
   const registrationHref = publicRegistrationHref(token, registrationPage, invitationToken, onSale.length > 0);
 
   return (
-    <PublicFrame event={event} wide token={token} invitationToken={invitationToken}>
+    <PublicFrame event={event} wide shared={shared ?? undefined} token={token} invitationToken={invitationToken}>
       <EventHeading event={event} timeZone={timeZone} token={token} registrationLabel={onSale.length > 0 || registrationPage.paymentUrl ? "View registration" : "RSVP"} invitationToken={invitationToken} />
       <div className="mx-auto max-w-7xl space-y-6 px-6 py-12 md:py-16">
         <section id="about" className="grid gap-8 border-b border-black/10 pb-12 md:grid-cols-[minmax(0,1fr)_minmax(18rem,0.65fr)] md:pb-16">
@@ -221,7 +226,7 @@ export function PublicEventPage({ token }: { token: string }) {
           </Panel>
         ) : null}
 
-        <Panel id="register" className="p-6 sm:p-8">
+        <Panel id="register" className="p-6 sm:p-8" style={shared?.conferencePublished ? { backgroundColor: "#FFFCF3" } : undefined}>
           <p className="text-xs font-black uppercase tracking-[0.18em]" style={{ color: registrationPage.accentColor }}>Reserve your place</p>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">Register for this event</h2>
           <p className="mt-2 text-sm text-muted-foreground">Choose the guest type that best describes you. No Beebizy account is required.</p>
@@ -337,7 +342,7 @@ export function PublicEventInfoPage({ token, pageId }: { token: string; pageId: 
   const page = settings.infoPages.find((candidate) => candidate.id === decodeURIComponent(pageId));
   if (!page) return <EventNotFound />;
   return (
-    <PublicFrame event={event} wide token={token} invitationToken={invitationToken} activeInfoPageId={page.id}>
+    <PublicFrame event={event} wide shared={shared ?? undefined} token={token} invitationToken={invitationToken} activeInfoPageId={page.id}>
       <div className="mx-auto max-w-4xl px-6 py-12 md:py-20">
         <Link href={invitationAwarePath(`/e/${token}`, invitationToken)} className="text-sm font-semibold text-slate-600 hover:text-slate-950">← Back to {event.title}</Link>
         <p className="mt-10 text-xs font-black uppercase tracking-[0.18em]" style={{ color: settings.accentColor }}>{page.navLabel}</p>
@@ -378,8 +383,8 @@ export function PublicRegistrationPage({ token, segment }: { token: string; segm
   if (isLoading) return <PublicFrame><LoadingRows rows={4} /></PublicFrame>;
   if (!shared?.event || !selectedSegment) return <EventNotFound />;
   const confirmation = rsvpConfirmationCopy(settings, shared.event.title, selectedSegment);
-  if (result) return <PublicFrame event={shared.event}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check aria-hidden="true" className="size-5" /></span><h1 className="mt-3 break-words text-lg font-semibold text-foreground">{confirmation.title}</h1><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground"><LinkedText text={confirmation.message} /></p>{result.additionalGuests?.length ? <p role="status" className="mt-3 text-sm font-medium">{result.additionalGuests.length + 1} people confirmed: {[`${firstName.trim()} ${lastName.trim()}`, ...result.additionalGuests.map(guest => guest.name)].join(", ")}.</p> : null}<p className="mt-3 text-sm text-muted-foreground">{result.confirmationEmailStatus === "sent" ? `A confirmation email was sent to ${email.trim()}.` : `Your place is confirmed, but we could not send the confirmation email to ${email.trim()}. Please save this event link.`}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{settings.paymentUrl ? <Button asChild size="sm"><a href={settings.paymentUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1.5 size-4" />Continue to payment</a></Button> : null}<Button asChild variant="outline" size="sm"><Link href={`/e/${token}`}>Back to the event</Link></Button></div></Panel></PublicFrame>;
-  return <PublicFrame event={shared.event}><div className="space-y-6">
+  if (result) return <PublicFrame event={shared.event} shared={shared}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check aria-hidden="true" className="size-5" /></span><h1 className="mt-3 break-words text-lg font-semibold text-foreground">{confirmation.title}</h1><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground"><LinkedText text={confirmation.message} /></p>{result.additionalGuests?.length ? <p role="status" className="mt-3 text-sm font-medium">{result.additionalGuests.length + 1} people confirmed: {[`${firstName.trim()} ${lastName.trim()}`, ...result.additionalGuests.map(guest => guest.name)].join(", ")}.</p> : null}<p className="mt-3 text-sm text-muted-foreground">{result.confirmationEmailStatus === "sent" ? `A confirmation email was sent to ${email.trim()}.` : `Your place is confirmed, but we could not send the confirmation email to ${email.trim()}. Please save this event link.`}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{result.agendaPath?<Button asChild><Link href={result.agendaPath}>Choose my conference sessions</Link></Button>:null}{settings.paymentUrl ? <Button asChild size="sm"><a href={settings.paymentUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1.5 size-4" />Continue to payment</a></Button> : null}<Button asChild variant="outline" size="sm"><Link href={`/e/${token}`}>Back to the event</Link></Button></div></Panel></PublicFrame>;
+  return <PublicFrame event={shared.event} shared={shared}><div className="space-y-6">
     <div><Link href={invitationAwarePath(`/e/${token}`, invitationToken)} className="text-xs font-medium text-muted-foreground hover:text-foreground">← {shared.event.title}</Link><h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">{selectedSegment} RSVP</h1><p className="mt-1 text-sm text-muted-foreground">Confirm your attendance. Your response goes directly to the organizer's guest list.</p></div>
     <Panel><form className="space-y-4 p-5" onSubmit={e => {
       e.preventDefault();
@@ -419,9 +424,9 @@ export function PublicVolunteerSignupPage({ token }: { token: string }) {
   const selected = openings.find((need) => need.id === needId);
   if (isLoading) return <PublicFrame><LoadingRows rows={4} /></PublicFrame>;
   if (!shared?.event || !normalizeRegistrationPage(shared.event.registrationPage).showVolunteerSignup) return <EventNotFound />;
-  if (done && selected) return <PublicFrame event={shared.event}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check className="size-5" /></span><h1 className="mt-3 text-lg font-semibold text-foreground">Your shift is confirmed</h1><p className="mt-1 text-sm text-muted-foreground">{selected.role}, {multiDay ? `Day ${selected.dayNumber}, ` : ""}{selected.startTime}–{selected.endTime}. The organizer can now see you in the staffing plan.</p><Button asChild variant="outline" size="sm" className="mt-4"><Link href={`/e/${token}`}>Back to the event</Link></Button></Panel></PublicFrame>;
+  if (done && selected) return <PublicFrame event={shared.event} shared={shared}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check className="size-5" /></span><h1 className="mt-3 text-lg font-semibold text-foreground">Your shift is confirmed</h1><p className="mt-1 text-sm text-muted-foreground">{selected.role}, {multiDay ? `Day ${selected.dayNumber}, ` : ""}{selected.startTime}–{selected.endTime}. The organizer can now see you in the staffing plan.</p><Button asChild variant="outline" size="sm" className="mt-4"><Link href={`/e/${token}`}>Back to the event</Link></Button></Panel></PublicFrame>;
   return (
-    <PublicFrame event={shared.event}>
+    <PublicFrame event={shared.event} shared={shared}>
       <div className="space-y-6">
         <div>
           <Link href={`/e/${token}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">← {shared.event.title}</Link>

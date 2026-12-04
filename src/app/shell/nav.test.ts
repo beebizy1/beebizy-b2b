@@ -19,6 +19,12 @@ describe("product navigation", () => {
     ]);
   });
 
+  it("places the conference organizer link beside Events in live Studio", () => {
+    const links = visibleNavItems(false, "enterprise", "standard", undefined, true);
+    const eventsIndex = links.findIndex(item => item.href === "/app/events");
+    expect(links[eventsIndex + 1]).toMatchObject({ label: "Conference admin", href: "/conference-admin" });
+  });
+
   it("does not mark Calendar and Events active at the same time", () => {
     expect(isNavActive("/app/calendar", "/app/calendar")).toBe(true);
     expect(isNavActive("/app/events", "/app/calendar")).toBe(false);

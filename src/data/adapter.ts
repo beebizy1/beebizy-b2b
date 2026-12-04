@@ -604,6 +604,7 @@ export interface Identity {
 }
 
 export interface DataAdapter {
+  conferenceWorkflow: import("./conferenceWorkflow").ConferenceWorkflowRepository;
   competitions: import("./competitions").CompetitionRepository;
   readonly kind: "memory" | "postgres";
   /** Stable identity used to isolate authenticated query caches. */

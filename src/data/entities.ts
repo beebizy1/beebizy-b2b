@@ -287,6 +287,7 @@ export interface PublicRegistrationDraft {
 
 /** Registration plus the result of the guest confirmation email attempt. */
 export interface PublicRegistrationResult extends Registration {
+  agendaPath?: string;
   confirmationEmailStatus: "sent" | "skipped" | "failed";
   additionalGuests?: Array<{ id: string; name: string }>;
 }
@@ -2173,6 +2174,8 @@ export type TemplateDetail = Template & TemplateContents;
  * showed a guest in Berlin "6:00 PM" for a 6pm-Portland gala would be lying to them.
  */
 export interface PublicEventPayload {
+  conferencePublished?: boolean;
+  conferenceLogo?: string;
   apparelSettings?: import("./eventOperations").PublicApparelSettings;
   event: Event;
   agenda: PublicRunOfShowItem[];

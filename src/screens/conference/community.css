@@ -1,0 +1,12 @@
+.social-room {max-width:850px}
+.social-room > * + * {margin-top:16px}
+.social-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+.social-person {display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #bfc7c1;text-align:left;background:white;border-radius:6px}
+.social-person img,.social-person>span {width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#eaf0e5;object-fit:cover}
+.social-person small {display:block;color:#536158}
+.social-thread {padding:18px;border:1px solid #cbd4cd;border-radius:6px;background:white}
+.social-post {padding:8px 0}.social-post time {font-size:.75rem;color:#59675e}.social-post p {white-space:pre-wrap;overflow-wrap:anywhere}
+.social-replies {margin-left:15px;border-left:2px solid #dce3df;padding-left:12px}
+.social-room select,.social-composer label textarea {display:block;width:100%;padding:10px;border:1px solid #87948b;border-radius:5px}
+
+.conference-app .conf-topbar {border-top: 3px solid var(--conf-accent)}

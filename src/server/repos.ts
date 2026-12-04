@@ -359,9 +359,10 @@ export const events = {
     return map.toEvent(row.event, { location: row.location, registrationCount: counts.get(id) ?? 0 });
   },
 
-  async create(ctx: RequestContext, body: Body): Promise<Event> {
+  async create(ctx: RequestContext, body: Body, conferenceCreationId?: string): Promise<Event> {
     requireWorkspaceAccess(ctx);
-    const id = newId("evt");
+    if (conferenceCreationId && !/^evt_conference_[0-9a-f-]{36}$/.test(conferenceCreationId)) throw new HttpError(400, "Invalid conference creation reference.");
+    const id = conferenceCreationId ?? newId("evt");
     const createdAt = new Date();
     const eventTimeZone = optStr(body, "timeZone");
     if (eventTimeZone && !isValidTimeZone(eventTimeZone)) throw new HttpError(400, "Choose a valid event time zone.");
@@ -946,9 +947,18 @@ export const events = {
  */
 export async function eventByShareToken(
   token: string,
-): Promise<{ event: Event; timeZone: string } | null> {
+): Promise<{ event: Event; timeZone: string; conferencePublished?: boolean; conferenceLogo?: string } | null> {
   const [row] = await db
-    .select({ event: s.events, location: s.locations, workspaceTimeZone: s.workspaces.timeZone })
+    .select({
+      event: s.events,
+      location: s.locations,
+      workspaceTimeZone: s.workspaces.timeZone,
+      conferenceLogo: sql<string | null>`(select c.published_document->>'logoUrl' from conference_content c where c.event_id=events.id and c.published_revision is not null)`,
+      conferencePublished: sql<boolean>`${s.events.status} = 'published' and exists (
+        select 1 from conference_content c where c.event_id = events.id
+        and c.published_revision is not null and c.published_document is not null
+      )`,
+    })
     .from(s.events)
     .leftJoin(s.locations, eq(s.events.locationId, s.locations.id))
     .innerJoin(s.workspaces, eq(s.events.workspaceId, s.workspaces.id))
@@ -961,6 +971,8 @@ export async function eventByShareToken(
       location: row.location,
       registrationCount: counts.get(row.event.id) ?? 0,
     }),
+    conferencePublished: row.conferencePublished,
+    conferenceLogo: row.conferencePublished ? row.conferenceLogo ?? undefined : undefined,
     timeZone: row.event.timeZone ?? row.workspaceTimeZone,
   };
 }
@@ -1108,6 +1120,12 @@ export async function publicRegistration(token: string, body: Body): Promise<Pub
         publicEvent.locationRecord.state,
       ].filter(Boolean).join(", ")
     : publicEvent?.location ?? null;
+  let agendaPath: string | undefined;
+  const [conference]=await db.select({published:s.conferenceContent.publishedRevision}).from(s.conferenceContent).where(eq(s.conferenceContent.eventId,event.id)).limit(1);
+  if(conference?.published) {
+    try { const {createAgendaAccess}=await import("./agendaStore.ts");const grant=await createAgendaAccess(registration.id);agendaPath=`/agenda/${grant.id}#access=${grant.access}`; }
+    catch { console.warn("REGISTRATION_AGENDA_LINK_DEFERRED",registration.id); }
+  }
   const email = await notifyRegistrationConfirmation({
     registrationId: registration.id,
     to: draft.email,
@@ -1122,8 +1140,9 @@ export async function publicRegistration(token: string, body: Body): Promise<Pub
     eventUrl: `${appOrigin()}/e/${encodeURIComponent(token)}`,
     auctionAccessUrl: bidderAccessUrl,
     paddleNumber: bidderPaddle,
+    agendaUrl: agendaPath?`${appOrigin()}${agendaPath}`:null,
   });
-  return { ...registration, confirmationEmailStatus: email.status, ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}) };
+  return { ...registration, ...(agendaPath?{agendaPath}:{}), confirmationEmailStatus: email.status, ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}) };
 }
 
 /** Claims an available volunteer opening without exposing the workspace or its roster. */

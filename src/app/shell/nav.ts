@@ -129,6 +129,13 @@ export const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+export const CONFERENCE_ADMIN_LINK: NavItem = {
+  label: "Conference admin",
+  href: "/conference-admin",
+  icon: ClipboardList,
+  hint: "Manage conference sessions, attendees, updates and reports",
+};
+
 export const USER_ACTIVITY_PATH = "/app/admin/users";
 
 const SANTA_CLARA_NAV_ITEMS: NavItem[] = [
@@ -147,10 +154,15 @@ export function visibleNavItems(
   plan: PlanId = "enterprise",
   experience: AccountExperience = "standard",
   profile?: WorkspaceProductProfile,
+  liveConferences = false,
 ): NavItem[] {
   if (experience === "santa-clara") return SANTA_CLARA_NAV_ITEMS;
   const planItems = NAV_ITEMS.filter((item) => !item.capability || planHasCapability(plan, item.capability));
   if(canReviewFeedback)planItems.splice(4,0,{label:"Pitch competitions",href:"/app/competitions",icon:Trophy,hint:"Applications, judges, results and awards"});
+  if (liveConferences) {
+    const eventsIndex = planItems.findIndex(item => item.href === "/app/events");
+    planItems.splice(eventsIndex + 1, 0, CONFERENCE_ADMIN_LINK);
+  }
   return planItems.filter(item => !profile?.eventTabs || !["/app/vendors", "/app/messages"].includes(item.href) || profile.eventTabs.includes("vendors"));
 }
 
