@@ -459,7 +459,7 @@ async function handlePublic(segments: string[], method: string, request: Request
     // agenda and tickets ride along because the guest has no session to fetch them with.
     const { document } = await readEventOperations(shared.event.id);
     const apparelSettings = { questionIds: document.apparel.questionIds, cutoffAt: document.apparel.cutoffAt };
-    return json({ event: shared.event, ...(shared.conferencePublished ? { conferencePublished: true } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
+    return json({ event: shared.event, ...(shared.conferencePublished ? { conferencePublished: true, conferenceLogo: shared.conferenceLogo || undefined } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
   }
   if (segments[0] === "public" && segments[1] === "floorplans" && segments[2] && method === "GET") {
     const shared = await repos.publicFloorplan(segments[2]);

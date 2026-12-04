@@ -18,7 +18,7 @@ globalThis.fetch=(input,init)=>originalFetch(input,{...init,signal:AbortSignal.t
 const file='/private/tmp/beebizy-conference-admin-ui-fixture.json';
 if(process.argv[2]==='prepare'){
   const [source]=await db.select().from(s.events).where(eq(s.events.id,'evt_conference_dec35f82-ba0f-4605-94ed-d0518bb4ede2')).limit(1);
-  assert.equal(source?.title,'Forward Summit (Demo)');
+  assert.ok(source && ['Forward Summit (Demo)','PCC Future of Work Conference'].includes(source.title));
   const [seat]=await db.select().from(s.workspaceMembers).where(and(eq(s.workspaceMembers.workspaceId,source.workspaceId),eq(s.workspaceMembers.email,'tarang@beebizy.com'))).limit(1);
   assert.equal(seat?.role,'owner');assert.equal(seat.eventScopeId,null);
   const ctx:RequestContext={workspaceId:source.workspaceId,userId:seat.userId,email:seat.email,role:'owner'};

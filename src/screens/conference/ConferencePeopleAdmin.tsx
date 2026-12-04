@@ -20,7 +20,8 @@ function BrandForm({eventId,record,reload}:{eventId:string;record:ConferenceCont
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const v=editor.state.discarded?baseline:editor.draft;
   const change=(patch:Partial<typeof baseline>)=>editor.setDraft({...v,...patch} as Record<string,string>);
-  return <section><h2 className="cm-section-title">Event branding</h2><form className="cm-form cm-card" onSubmit={async e=>{
+  return <section><h2 className="cm-section-title">Event branding</h2>
+    <p className="cm-intro">Review and publish your logo and color for the attendee app and registration page. For invitation banners, welcome text and registration questions, <a className="underline" href={`/app/events/${eventId}/share`}>open the registration designer</a>.</p><form className="cm-form cm-card" onSubmit={async e=>{
     e.preventDefault();setBusy(true);setNotice('');
     try{await editor.recovery.flush();if(editor.state.remote||Number(v.revision)!==record.revision)throw new Error('A newer draft exists. Reload the saved branding before editing.');
       await adapter.conferenceWorkflow.conference.saveContent(eventId,record.revision,{...record.document,logoUrl:v.logo,accent:v.color});

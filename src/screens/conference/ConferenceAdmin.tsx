@@ -6,7 +6,7 @@ import { useData } from "@/data/provider";
 import { DataError } from "@/data/adapter";
 import { usePrivateEditorDraft } from "@/hooks/usePrivateEditorDraft";
 import { GuestDraftStatus } from "@/components/GuestDraftStatus";
-import { blankConferenceSetup, conferenceSetupSchema, type ConferenceSetupDraft } from "@/data/conferenceSetup";
+import { blankConferenceSetup, conferenceSetupSchema, setupAttendeePreview, type ConferenceSetupDraft } from "@/data/conferenceSetup";
 import type { ConferenceWorkspace } from "@/data/conferenceWorkflow";
 import type { AttendeePortal } from "@/data/attendeeAgenda";
 import ConferenceSetup from "./ConferenceSetup";
@@ -51,12 +51,13 @@ function ConferenceEditor({initial}:{initial:ConferenceWorkspace|null}) {
   const [record,setRecord]=useState(initial),recordRef=useRef(record);recordRef.current=record;
   const [preview,setPreview]=useState<AttendeePortal|null>(null),[previewed,setPreviewed]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   let draft:ConferenceSetupDraft;
-  try{draft=conferenceSetupSchema.parse(JSON.parse(recovery.draft.document??''));}catch{return <div className="conference-app"><main className="conf-access-state"><h1>Your draft needs recovery.</h1><GuestDraftStatus state={recovery.state} recovery={recovery.recovery}/><p>We kept your stored draft. Return to the organizer home and open the saved conference again.</p><Link href="/conference-admin" className="conf-text-button">All conferences</Link></main></div>;}
-  const stale=Boolean(record&&Number(recovery.draft.baseRevision??record.revision)!==record.revision);
+  try{draft=recovery.state.discarded&&record?record.draft:conferenceSetupSchema.parse(JSON.parse(recovery.draft.document??''));}catch{return <div className="conference-app"><main className="conf-access-state"><h1>Your draft needs recovery.</h1><GuestDraftStatus state={recovery.state} recovery={recovery.recovery}/><p>We kept your stored draft. Return to the organizer home and open the saved conference again.</p><Link href="/conference-admin" className="conf-text-button">All conferences</Link></main></div>;}
+  const baseRevision=recovery.state.discarded?record?.revision??0:Number(recovery.draft.baseRevision??record?.revision??0);
+  const stale=Boolean(record&&baseRevision!==record.revision);
   function change(next:ConferenceSetupDraft){recovery.setDraft({...recovery.draft,baseRevision:recovery.state.discarded?String(recordRef.current?.revision??0):(recovery.draft.baseRevision??String(recordRef.current?.revision??0)),document:JSON.stringify(next)});setError('');}
   async function persist(next:ConferenceSetupDraft) {
-    if(recordRef.current&&Number(recovery.draft.baseRevision??recordRef.current.revision)!==recordRef.current.revision)throw new Error('A newer version was saved since you started this draft. Choose the saved version or review your recovered changes below.');
-    const values:Record<string,string>={...recovery.draft,baseRevision:recovery.draft.baseRevision??String(recordRef.current?.revision??0),document:JSON.stringify(next)};recovery.setDraft(values);await recovery.recovery.flush();
+    if(recordRef.current&&baseRevision!==recordRef.current.revision)throw new Error('A newer version was saved since you started this draft. Choose the saved version or review your recovered changes below.');
+    const values:Record<string,string>={...recovery.draft,baseRevision:String(baseRevision),document:JSON.stringify(next)};recovery.setDraft(values);await recovery.recovery.flush();
     if(recovery.recovery.state.remote)throw new Error('Choose which recovered draft to keep before continuing.');
     if(recovery.recovery.state.message.includes('failed'))throw new Error('Your draft is kept on this device. Retry saving before continuing.');
     const latest=conferenceSetupSchema.parse(JSON.parse(recovery.recovery.state.values.document));
@@ -65,16 +66,35 @@ function ConferenceEditor({initial}:{initial:ConferenceWorkspace|null}) {
       recovery.recovery.complete(values,{document:JSON.stringify(blankConferenceSetup()),creationId:crypto.randomUUID(),baseRevision:'0'});
       navigate(`/conference-admin/${created.eventId}/setup`);return created;
     }
-    const saved=await repo.save(recordRef.current.eventId,recordRef.current.revision,latest);
+    const current=recordRef.current;
+    const saved=await repo.save(current.eventId,current.revision,latest).catch(async reason=>{
+      if(reason instanceof DataError&&reason.code==='conflict'){
+        const newer=await repo.get(current.eventId);
+        recordRef.current=newer;setRecord(newer);setPreviewed('');
+      }
+      throw reason;
+    });
     recordRef.current=saved;setRecord(saved);recovery.recovery.complete(values,{...values,baseRevision:String(saved.revision)});return saved;
   }
   async function showPreview() {
     setBusy(true);setError('');
-    try {const saved=await persist(draft);const result=await repo.preview(saved.eventId);setPreview({...result,attendee:{id:'organizer-preview',name:'Preview'},choices:[],feedPath:'',calendar:{configured:false,connected:false,email:null,pending:false,lastSyncedAt:null,error:null}});setPreviewed(stamp(draft));window.scrollTo(0,0);}
+    try {
+      // Preview the copy the organizer is looking at. Previewing never writes it over a newer version.
+      const result=setupAttendeePreview(draft);
+      if(record){
+        const latest=await repo.get(record.eventId);
+        const extras=await repo.conference.content(record.eventId);
+        recordRef.current=latest;setRecord(latest);
+        result.event={...result.event,id:latest.eventId,registrationPath:`/conference-admin/${latest.eventId}`};
+        result.sessions=result.sessions.map(session=>({...session,eventId:latest.eventId}));
+        result.content={...result.content!,maps:extras.document.maps,exhibitors:extras.document.exhibitors,accent:extras.document.accent,supportEmail:extras.document.supportEmail};
+      }
+      setPreview(result);setPreviewed(stamp(draft));window.scrollTo(0,0);
+    }
     catch(error){setError(error instanceof Error?error.message:'The preview could not open. Your draft is kept.');}finally{setBusy(false);}
   }
   if(preview)return <ConferenceApp data={preview} demo organizerPreview onWelcome={()=>setPreview(null)} onOrganizer={()=>setPreview(null)} onChoose={async(session,selected)=>setPreview(current=>current?{...current,choices:[...current.choices.filter(choice=>choice.sessionId!==session.id),{sessionId:session.id,selected,revision:1,updatedAt:new Date().toISOString()}]}:null)}/>;
-  return <ConferenceSetup live onLogoUpload={file=>adapter.auction.uploadImage(file)} busy={busy} draft={draft} onChange={change} onExit={()=>navigate(record?`/conference-admin/${record.eventId}`:'/conference-admin')} exitLabel={record?'Event dashboard':'All conferences'} previewed={previewed===stamp(draft)} storageError={error} onPreview={()=>void showPreview()} onContinue={async next=>{await persist(next);return true;}} draftStatus={<><GuestDraftStatus state={recovery.state} recovery={recovery.recovery}/>{stale&&record?<div className="conf-message" role="alert"><p>Someone saved a newer event version. Your recovered changes are still here.</p><div className="flex flex-wrap gap-5"><button className="conf-text-button" onClick={()=>{const values={...recovery.recovery.state.values};recovery.recovery.complete(values,{...values,document:JSON.stringify(record.draft),baseRevision:String(record.revision)});setPreviewed('');setError('');}}>Use the saved event</button><button className="conf-text-button" onClick={()=>{recovery.setDraft({...recovery.draft,document:JSON.stringify({...draft,step:3}),baseRevision:String(record.revision)});setPreviewed('');setError('Review your recovered event in the preview before publishing.');}}>Review my recovered changes</button></div></div>:null}</>} launch={<ConferenceLaunch record={record} busy={busy} onDetailsSaved={async()=>{if(!recordRef.current)return;const latest=await repo.get(recordRef.current.eventId);recordRef.current=latest;setRecord(latest);const values={...recovery.recovery.state.values};recovery.recovery.complete(values,{...values,document:JSON.stringify({...latest.draft,step:3}),baseRevision:String(latest.revision)});setPreviewed('');window.scrollTo(0,0);}} onPublish={async()=>{setBusy(true);setError('');try{const saved=await persist(draft);const published=await repo.publish(saved.eventId,saved.revision);recordRef.current=published;setRecord(published);}catch(error){setError(error instanceof Error?error.message:'Publishing failed. Your live event has not been replaced.');}finally{setBusy(false);}}}/>}/>;
+  return <ConferenceSetup live onLogoUpload={file=>adapter.auction.uploadImage(file)} busy={busy} draft={draft} onChange={change} onExit={()=>navigate(record?`/conference-admin/${record.eventId}`:'/conference-admin')} exitLabel={record?'Event dashboard':'All conferences'} previewed={previewed===stamp(draft)} storageError={error} onPreview={()=>void showPreview()} onContinue={async next=>{await persist(next);return true;}} draftStatus={<><GuestDraftStatus state={recovery.state} recovery={recovery.recovery}/>{stale&&record?<div className="conf-message" role="alert"><p>You can preview your recovered copy now. Before saving or publishing, choose whether to use the newer saved event or keep editing your recovered copy.</p><div className="flex flex-wrap gap-5"><button className="conf-text-button" onClick={()=>{const values={...recovery.recovery.state.values};recovery.recovery.complete(values,{...values,document:JSON.stringify(record.draft),baseRevision:String(record.revision)});setPreviewed('');setError('');}}>Use the saved event</button><button className="conf-text-button" onClick={()=>{recovery.setDraft({...recovery.draft,document:JSON.stringify({...draft,step:3}),baseRevision:String(record.revision)});setPreviewed('');setError('Review your recovered event in the preview before publishing.');}}>Review my recovered changes</button></div></div>:null}</>} launch={<ConferenceLaunch record={record} busy={busy} onDetailsSaved={async()=>{if(!recordRef.current)return;const latest=await repo.get(recordRef.current.eventId);recordRef.current=latest;setRecord(latest);const values={...recovery.recovery.state.values};recovery.recovery.complete(values,{...values,document:JSON.stringify({...latest.draft,step:3}),baseRevision:String(latest.revision)});setPreviewed('');window.scrollTo(0,0);}} onPublish={async()=>{setBusy(true);setError('');try{const saved=await persist(draft);const published=await repo.publish(saved.eventId,saved.revision);recordRef.current=published;setRecord(published);}catch(error){setError(error instanceof Error?error.message:'Publishing failed. Your live event has not been replaced.');}finally{setBusy(false);}}}/>}/>;
 }
 function ConferenceLaunch({record,busy,onPublish,onDetailsSaved}:{record:ConferenceWorkspace|null;busy:boolean;onPublish:()=>Promise<void>;onDetailsSaved:()=>Promise<void>}) {
   const [notice,setNotice]=useState('');

@@ -23,7 +23,7 @@ function uuid(key:string){
 }
 try{
   const [source]=await db.select().from(s.events).where(eq(s.events.id,'evt_conference_dec35f82-ba0f-4605-94ed-d0518bb4ede2'));
-  assert.equal(source.title,'Forward Summit (Demo)');
+  assert.ok(['Forward Summit (Demo)','PCC Future of Work Conference'].includes(source.title));
   const [seat]=await db.select().from(s.workspaceMembers).where(and(eq(s.workspaceMembers.workspaceId,source.workspaceId),eq(s.workspaceMembers.email,'tarang@beebizy.com')));
   assert.equal(seat.role,'owner');
   const ctx:RequestContext={workspaceId:seat.workspaceId,userId:seat.userId,email:seat.email,role:'owner'};

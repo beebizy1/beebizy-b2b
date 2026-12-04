@@ -2175,6 +2175,7 @@ export type TemplateDetail = Template & TemplateContents;
  */
 export interface PublicEventPayload {
   conferencePublished?: boolean;
+  conferenceLogo?: string;
   apparelSettings?: import("./eventOperations").PublicApparelSettings;
   event: Event;
   agenda: PublicRunOfShowItem[];
