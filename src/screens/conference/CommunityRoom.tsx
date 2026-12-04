@@ -36,8 +36,9 @@ export default function CommunityRoom({page,sessions,token,auth,selectedSession,
   useEffect(()=>{setProfile(null);setCompose(false);setError('');},[page]);
   const people=current.data?.people??shared.data??[];
   const speakers=people.filter(p=>p.speaker);
+  const loadingDirectory = auth ? current.isPending : Boolean(token && shared.isPending);
   const profiles=[...speakers];
-  for(const item of sessions){
+  for(const item of loadingDirectory ? [] : sessions){
     if(item.speaker && !speakers.some(p=>p.sessionIds.includes(item.id)) && !profiles.some(p=>p.name===item.speaker)){
       profiles.push({id:'agenda:'+item.speaker,name:item.speaker,title:'',bio:'',photo:'',speaker:true,sessionIds:sessions.filter(s=>s.speaker===item.speaker).map(s=>s.id)});
     }
@@ -61,7 +62,7 @@ export default function CommunityRoom({page,sessions,token,auth,selectedSession,
   return <main className="conf-section-page social-room"><h1>{titles[page]}</h1>
     {error||current.error||shared.error?<p role="alert">{error||'Could not refresh this page. Please try again.'}</p>:null}
     {auth&&!draft.discarded&&draft.values.body&&!compose?<button className="conf-outline-button" onClick={()=>setCompose(true)}>Resume draft · {draft.values.label}</button>:null}
-    {page==='speakers'?<div className="social-grid">{profiles.map(openProfile)}{!profiles.length?<p>No speakers announced yet.</p>:null}</div>:null}
+    {page==='speakers'?<div className="social-grid">{profiles.map(openProfile)}{loadingDirectory?<p role="status">Loading speakers…</p>:!profiles.length?<p>No speakers announced yet.</p>:null}</div>:null}
     {!auth&&page!=='speakers'?<p>Open the personal agenda link in your attendee invitation to join. <a href={registrationPath}>Event registration</a></p>:null}
     {auth&&(page==='community'||page==='questions')?<>{page==='questions'?<label>Session<select value={session} onChange={e=>setSession(e.target.value)}>{sessions.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>:null}
       <button className="conf-ink-button" disabled={page==='questions'&&!session} onClick={()=>start(page==='community'?'Community board':sessions.find(s=>s.id===session)?.title||'Panel Q&A',page==='questions'?{sessionId:session}:{})}>{page==='community'?'Start a conversation':'Ask a question'}</button>
