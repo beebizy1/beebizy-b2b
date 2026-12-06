@@ -7,7 +7,6 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useWorkspaceProfile } from "@/app/useWorkspaceProfile";
 import {
   DndContext,
   KeyboardSensor,
@@ -45,6 +44,7 @@ import {
   useAddEventVendor,
   useAddMenuItem,
   useEventVendors,
+  useMe,
   useMenu,
   useRemoveEventVendor,
   useRemoveMenuItem,
@@ -75,7 +75,7 @@ function VendorRow({ eventId, bookingId, ...props }: { eventId: string; bookingI
   city: string | null;
   reorderDisabled: boolean;
 }) {
-  const planner = useWorkspaceProfile().kind === "planner";
+  const showClientPricing = useMe().data?.canManageClientPricing === true;
   const update = useUpdateEventVendor();
   const remove = useRemoveEventVendor();
   const [fee, setFee] = useState(centsToInput(props.feeCents));
@@ -176,7 +176,7 @@ function VendorRow({ eventId, bookingId, ...props }: { eventId: string; bookingI
         <span className="flex items-center gap-1.5"><span aria-hidden="true">$</span><Input value={fee} onChange={(inputEvent) => setFee(inputEvent.target.value)} onBlur={commitFee} onKeyDown={(keyEvent) => { if (keyEvent.key === "Enter") keyEvent.currentTarget.blur(); }} inputMode="decimal" className="h-8 w-28 text-right" aria-label={`Vendor cost for ${props.name}`} /></span>
       </label>
 
-      {planner ? <label className="space-y-1 text-[11px] font-medium text-muted-foreground">
+      {showClientPricing ? <label className="space-y-1 text-[11px] font-medium text-muted-foreground">
         <span className="block">Client charge</span>
         <span className="flex items-center gap-1.5"><span aria-hidden="true">$</span><Input value={clientCharge} onChange={(inputEvent) => setClientCharge(inputEvent.target.value)} onBlur={commitClientCharge} onKeyDown={(keyEvent) => { if (keyEvent.key === "Enter") keyEvent.currentTarget.blur(); }} inputMode="decimal" className="h-8 w-28 text-right" aria-label={`Client charge for ${props.name}`} /></span>
       </label> : null}
@@ -238,7 +238,7 @@ function VendorRow({ eventId, bookingId, ...props }: { eventId: string; bookingI
 }
 
 export function VendorsPanel({ event }: { event: Event }) {
-  const planner = useWorkspaceProfile().kind === "planner";
+  const showClientPricing = useMe().data?.canManageClientPricing === true;
   const { data: bookings, isLoading, isError, error, refetch } = useEventVendors(event.id);
   const { data: directory } = useVendors();
   const addVendor = useAddEventVendor();
@@ -302,7 +302,7 @@ export function VendorsPanel({ event }: { event: Event }) {
         title="Vendors"
         description={
           bookings?.length
-            ? `${confirmed} confirmed, ${pending} pending · ${formatMoney(committed)} vendor cost${planner ? ` · ${formatMoney(charged)} client charge` : ""}`
+            ? `${confirmed} confirmed, ${pending} pending · ${formatMoney(committed)} vendor cost${showClientPricing ? ` · ${formatMoney(charged)} client charge` : ""}`
             : "Nobody booked yet"
         }
         actions={<VendorEventPacketDialog event={event} bookings={bookings ?? []} />}

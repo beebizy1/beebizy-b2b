@@ -42,7 +42,7 @@ export default function EventLaunchGuide({ event, publishing, focusStep, onDesig
   const { data: identity } = useMe();
   const startConnect = useStartStripeConnect();
   const [selectedStep, setSelectedStep] = useState<{ id: EventLaunchStepId; wasComplete: boolean } | null>(null);
-  const { activeTickets, completion, connect, connectLoading, contactableInvitees, identityLoading, paymentsRequired, stripeConnectExempt, unlocked } = useEventLaunchProgress(event);
+  const { activeTickets, completion, connect, connectLoading, connectFailed, retryConnectStatus, contactableInvitees, identityLoading, paymentsRequired, stripeConnectExempt, unlocked } = useEventLaunchProgress(event);
   const focusedComplete = focusStep ? completion[focusStep] : false;
   const focusedUnlocked = focusStep ? unlocked[focusStep] : false;
 
@@ -111,8 +111,28 @@ export default function EventLaunchGuide({ event, publishing, focusStep, onDesig
       summary: "Use Stripe so ticket, auction, and fundraising money can reach your organization.",
       complete: completion.payments,
       icon: CreditCard,
-      detail: !paymentsRequired ? <p>This event uses free RSVP only, so no bank connection is needed.</p> : connect?.ready ? <div className="space-y-2"><p>Stripe is connected. Stripe will send paid ticket and fundraising money to the organization's bank account.</p><p className="text-xs">Stripe charges its normal processing fee. Beebizy adds 2%.</p></div> : <div className="space-y-2"><p>Stripe is the secure payment service that sends money to your organization.</p><p><strong>1.</strong> Click Connect below.</p><p><strong>2.</strong> An authorized representative of your organization fills out Stripe's form.</p><p><strong>3.</strong> Stripe sends ticket and fundraising money to the organization's bank account.</p><p className="text-xs">Stripe charges its normal processing fee. Beebizy adds 2%.</p></div>,
-      action: !paymentsRequired ? <Pill tone="success">Not needed for free RSVP</Pill> : connect?.ready ? <Button asChild variant="outline" size="lg"><a href={eventLaunchPath(event.id)}>Stripe connected · Continue to next step</a></Button> : identity?.role === "owner" ? <Button type="button" size="lg" className="w-full text-base font-bold shadow-sm sm:w-auto" disabled={connectLoading || startConnect.isPending} onClick={() => startConnect.mutate(eventLaunchPath(event.id), { onSuccess: (status) => { if (status.onboardingUrl) window.location.assign(status.onboardingUrl); }, onError: (error) => toast({ title: "Couldn't open Stripe", description: error.message }) })}>{startConnect.isPending ? "Opening Stripe…" : connect?.accountId ? "Continue connecting Stripe" : "Connect Stripe bank account"}</Button> : <p className="text-xs font-medium text-muted-foreground">Ask the Beebizy workspace owner to connect Stripe.</p>,
+      detail: connectFailed ? <p>We couldn’t check your Stripe connection.</p>
+        : connect?.ready ? <p>Stripe is connected to your organization for payouts.</p>
+        : <div className="space-y-2">
+          <p>{paymentsRequired
+            ? "Connect Stripe to receive payments for this event."
+            : "Bank setup is optional for free RSVPs. You can connect Stripe now for future payments."}</p>
+          <p className="text-xs">Stripe charges its normal processing fee. Beebizy adds 2%.</p>
+        </div>,
+      action: connectFailed ? <Button variant="outline" onClick={() => void retryConnectStatus()}>Check Stripe again</Button>
+        : connect?.ready ? <Pill tone="success">Stripe connected</Pill>
+        : identity?.role === "owner" ? (
+          <Button type="button" size="lg" disabled={connectLoading || startConnect.isPending}
+            onClick={() => startConnect.mutate(eventLaunchPath(event.id), {
+              onSuccess: ({ onboardingUrl }) => {
+                if (onboardingUrl) window.location.assign(onboardingUrl);
+                else toast({ title: "Stripe setup link unavailable", description: "Try connecting again." });
+              },
+              onError: (error) => toast({ title: "Couldn’t open Stripe", description: error.message }),
+            })}>
+            {startConnect.isPending ? "Opening Stripe…" : connect?.accountId ? "Continue Stripe setup" : "Connect Stripe bank account"}
+          </Button>
+        ) : <p className="font-medium">Ask your workspace owner to connect Stripe.</p>,
     } satisfies LaunchStep] : []),
     {
       number: sendStepNumber,
@@ -147,7 +167,7 @@ export default function EventLaunchGuide({ event, publishing, focusStep, onDesig
                 <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold ${step.complete ? "bg-success text-white" : next ? "bg-primary text-primary-foreground" : "bg-surface-sunken text-muted-foreground"}`}>{step.complete ? <Check className="size-4" /> : step.number}</span>
                 <Icon className={`size-4 shrink-0 ${step.complete ? "text-success-text" : next ? "text-primary" : "text-muted-foreground"}`} aria-hidden="true" />
                 <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-foreground">Step {step.number}. {step.title}</span><span className="mt-0.5 block text-xs text-muted-foreground">{step.summary}</span></span>
-                <span className="shrink-0 text-xs font-semibold text-muted-foreground">{step.complete ? "Done" : next ? "Next" : locked ? "Locked" : "Later"}</span>
+                <span className="shrink-0 text-xs font-semibold text-muted-foreground">{step.id === "payments" && !paymentsRequired && !connect?.ready ? "Optional" : step.complete ? "Done" : next ? "Next" : locked ? "Locked" : "Later"}</span>
                 <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
               </button>
               {expanded ? <div className="grid gap-4 px-5 pb-5 pl-[5.75rem] text-sm leading-6 text-muted-foreground"><div>{step.detail}</div><div>{step.action}</div></div> : null}

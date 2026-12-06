@@ -1,3 +1,4 @@
+import { canManageClientPricing } from "../src/server/vendorPricing.ts";
 import { publicConferenceRequest, authenticatedConferenceRequest } from "../src/server/conferenceRoutes.ts";
 import { finishAttendeeGoogle } from "../src/server/attendeeGoogle.ts";
 import * as competitions from "../src/server/competitions.ts";
@@ -846,6 +847,7 @@ async function handleAuthed(
         workspaceId: ctx.workspaceId,
         role: ctx.role,
         canReviewFeedback: isBeebizyOperator(ctx.email),
+        canManageClientPricing: canManageClientPricing(ctx),
         experience: ctx.experience ?? accountExperienceForEmail(ctx.email),
         canSwitchExperience: canSwitchAccountExperience(ctx.email),
         eventScope: ctx.eventScopeId

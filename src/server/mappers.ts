@@ -266,6 +266,7 @@ export function toRfpInvitation(
 export function toEventVendor(
   row: InferSelectModel<typeof s.eventVendors>,
   vendor: InferSelectModel<typeof s.vendors> | null,
+  includeClientPricing = false,
 ): EventVendor {
   return {
     id: row.id,
@@ -274,7 +275,7 @@ export function toEventVendor(
     notes: row.notes,
     status: row.status,
     feeCents: row.feeCents,
-    clientChargeCents: row.clientChargeCents,
+    clientChargeCents: includeClientPricing ? row.clientChargeCents : null,
     arrivalTime: row.arrivalTime,
     serviceTime: row.serviceTime,
     departureTime: row.departureTime,

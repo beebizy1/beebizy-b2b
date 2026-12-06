@@ -1,3 +1,4 @@
+import { canManageClientPricing } from "./vendorPricing.ts";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { VendorCoiAnalysis } from "../data/entities.ts";
@@ -146,7 +147,7 @@ export async function analyzeVendorCoi(ctx: RequestContext, eventId: string, boo
   if (!row) throw new HttpError(404, "That vendor booking no longer exists.");
   await analyzeRow(row.booking, row.event);
   const [updated] = await db.select().from(s.eventVendors).where(eq(s.eventVendors.id, bookingId)).limit(1);
-  return map.toEventVendor(updated!, row.vendor);
+  return map.toEventVendor(updated!, row.vendor, canManageClientPricing(ctx));
 }
 
 export async function analyzePublicVendorCoi(token: string): Promise<void> {

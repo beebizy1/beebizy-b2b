@@ -16,6 +16,7 @@
  *     race past.
  */
 
+import { canManageClientPricing } from "./vendorPricing.ts";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "./db.ts";
 import { workspaceFitsPlanSeatLimit } from "./entitlements.ts";
@@ -2424,6 +2425,7 @@ export const vendors = {
     requireWorkspaceAccess(ctx);
     const eventId = optStr(body, "eventId");
     if (eventId) await requireOwnedEvent(ctx, eventId);
+    if (body.clientChargeCents != null && !canManageClientPricing(ctx)) throw new HttpError(403, "Client pricing is restricted.");
     const requestId=optStr(body,"requestId");
     if(requestId&&!/^[a-f0-9-]{36}$/.test(requestId))throw new HttpError(400,"Invalid vendor submission. Reopen the form.");
     const id = requestId?`ven_${requestId.replaceAll("-","")}`:newId("ven");
@@ -2454,7 +2456,7 @@ export const vendors = {
       await db.batch([insertVendor, db.insert(s.eventVendors).values({
         id: newId("ev"), workspaceId: ctx.workspaceId, eventId, vendorId: id,
         feeCents: optNonnegativeInt(body,"feeCents"),
-        clientChargeCents: ctx.workspace?.profile.kind === "organization" ? null : optNonnegativeInt(body,"clientChargeCents"),
+        clientChargeCents: optNonnegativeInt(body,"clientChargeCents"),
         notes: optStr(body,"description"),
         sortOrder: sql`(select coalesce(max(sort_order),0)+1 from event_vendors where event_id=${eventId} and workspace_id=${ctx.workspaceId})`,
       })]);
@@ -4424,12 +4426,12 @@ export const eventVendors = {
       .leftJoin(s.vendors, eq(s.eventVendors.vendorId, s.vendors.id))
       .where(and(eq(s.eventVendors.workspaceId, ctx.workspaceId), eq(s.eventVendors.eventId, eventId)))
       .orderBy(asc(s.eventVendors.sortOrder), asc(s.eventVendors.createdAt));
-    return rows.map((row) => ({ ...map.toEventVendor(row.booking, row.vendor), ...(ctx.workspace?.profile.kind === "organization" ? { clientChargeCents: null } : {}) }));
+    return rows.map((row) => map.toEventVendor(row.booking, row.vendor, canManageClientPricing(ctx)));
   },
   async create(ctx: RequestContext, eventId: string, body: Body) {
     await requireOwnedEvent(ctx, eventId);
     if (!await vendors.get(ctx,str(body,"vendorId"))) throw new HttpError(404,"That vendor is not in this organization.");
-    if (ctx.workspace?.profile.kind === "organization" && body.clientChargeCents != null) throw new HttpError(403,"Client billing is available only in event-planner workspaces.");
+    if (!canManageClientPricing(ctx) && body.clientChargeCents != null) throw new HttpError(403,"Client pricing is restricted.");
     const id = newId("ev");
     const [orderRow] = await db
       .select({ maxOrder: sql<number>`coalesce(max(${s.eventVendors.sortOrder}), 0)` })
@@ -4494,7 +4496,7 @@ export const eventVendors = {
             resourceId: id,
             action: "created",
             before: null,
-            after: map.toEventVendor(values, null) as unknown as Record<string, unknown>,
+            after: map.toEventVendor(values, null, true) as unknown as Record<string, unknown>,
           }),
         ),
       ]);
@@ -4508,7 +4510,7 @@ export const eventVendors = {
     return all.find((row) => row.id === id)!;
   },
   async update(ctx: RequestContext, eventId: string, id: string, body: Body) {
-    if (ctx.workspace?.profile.kind === "organization" && Object.hasOwn(body,"clientChargeCents")) throw new HttpError(403,"Client billing is available only in event-planner workspaces.");
+    if (!canManageClientPricing(ctx) && Object.hasOwn(body,"clientChargeCents")) throw new HttpError(403,"Client pricing is restricted.");
     const [currentRow] = await db
       .select({ booking: s.eventVendors, vendor: s.vendors })
       .from(s.eventVendors)
@@ -4538,8 +4540,8 @@ export const eventVendors = {
           resource: "vendor-booking",
           resourceId: id,
           action: "updated",
-          before: map.toEventVendor(current, null) as unknown as Record<string, unknown>,
-          after: map.toEventVendor({ ...current, ...patch, updatedAt }, null) as unknown as Record<string, unknown>,
+          before: map.toEventVendor(current, null, true) as unknown as Record<string, unknown>,
+          after: map.toEventVendor({ ...current, ...patch, updatedAt }, null, true) as unknown as Record<string, unknown>,
         }),
       );
     let updated: Array<{ id: string }>;
@@ -4591,7 +4593,7 @@ export const eventVendors = {
           resource: "vendor-booking",
           resourceId: id,
           action: "deleted",
-          before: map.toEventVendor(current, null) as unknown as Record<string, unknown>,
+          before: map.toEventVendor(current, null, true) as unknown as Record<string, unknown>,
           after: null,
         }),
       ),
@@ -5667,7 +5669,14 @@ export const history = {
       .where(and(eq(s.eventHistory.workspaceId, ctx.workspaceId), eq(s.eventHistory.eventId, eventId)))
       .orderBy(desc(s.eventHistory.createdAt))
       .limit(100);
-    return rows.map(map.toEventHistory);
+    return rows.map((row) => {
+      if (row.resource !== "vendor-booking" || canManageClientPricing(ctx)) return map.toEventHistory(row);
+      return map.toEventHistory({
+        ...row,
+        before: row.before && { ...row.before, clientChargeCents: null },
+        after: row.after && { ...row.after, clientChargeCents: null },
+      });
+    });
   },
 };
 
@@ -6013,7 +6022,7 @@ async function facts(ctx: RequestContext) {
     timeZone,
     eventRows,
     checklist: byEvent(checklistRows.map(map.toChecklistItem)),
-    vendors: byEvent(vendorRows.map((row) => map.toEventVendor(row.booking, row.vendor))),
+    vendors: byEvent(vendorRows.map((row) => map.toEventVendor(row.booking, row.vendor, canManageClientPricing(ctx)))),
     budget: byEvent(budgetRows.map(map.toBudgetItem)),
     tickets: byEvent(ticketRows.map(map.toTicketType)),
     sponsorships: byEvent(sponsorRows.map(map.toSponsorship)),

@@ -593,6 +593,7 @@ export interface Identity {
   workspaceId: string;
   role: "owner" | "admin" | "member";
   canReviewFeedback: boolean;
+  canManageClientPricing?: boolean;
   /** Presentation profile selected from the verified account, never from client input. */
   experience: AccountExperience;
   /** Whether this verified account may preview another customer's presentation. */
