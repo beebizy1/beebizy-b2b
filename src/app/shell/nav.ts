@@ -191,7 +191,6 @@ export type EventTabId =
  */
 export const EVENT_TABS: EventTab[] = [
   { id: "overview", label: "Overview", slug: "", icon: null, hint: "Readiness, risks and the event at a glance" },
-  { id: "operations", label: "Command center", slug: "operations", icon: LayoutDashboard, hint: "Bizy Link, apparel, tables, foursomes and event wrap-up" },
   { id: "registrations", label: "Registrations", slug: "registrations", icon: Users, hint: "Invitations, registrations and capacity" },
   { id: "check-in", label: "Check-in", slug: "check-in", icon: ScanLine, hint: "Guest arrivals, entry stations and front-door notes" },
   { id: "run-of-show", label: "Run of Show", slug: "run-of-show", icon: Clock, hint: "Cue-by-cue schedule for the day" },
@@ -216,7 +215,6 @@ export const EVENT_TABS: EventTab[] = [
   { id: "raffle", label: "Raffle", slug: "raffle", icon: Trophy, hint: "Raffle prizes, tickets sold and the draw" },
   { id: "silent-auction", label: "Silent Auction", slug: "silent-auction", icon: Gavel, hint: "Silent lots and current bids" },
   { id: "live-auction", label: "Live Auction", slug: "live-auction", icon: Gavel, hint: "Live lots run from the stage" },
-  { id: "rfp", label: "RFP", slug: "rfp", icon: FileText, hint: "Briefs out to vendors and the quotes back" },
   { id: "deposits", label: "Payments/Deposits", slug: "deposits", icon: Banknote, hint: "Track deposits, remaining balances, and final vendor payments" },
 ];
 

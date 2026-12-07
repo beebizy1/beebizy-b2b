@@ -83,6 +83,16 @@ describe("product navigation", () => {
     expect(isAppPathAllowed("/app/fundraising", "santa-clara")).toBe(false);
   });
 
+  it("keeps Command Center and RFP hidden even with an older workspace profile and saved order", () => {
+    const tabs = visibleEventTabs("enterprise", "standard", {
+      kind: "organization", experience: "standard", eventTabs: ["operations", "rfp", "fundraising"],
+    });
+    expect(orderedEventTabs(tabs, ["rfp", "operations"]).map(tab => tab.id)).toEqual(["overview", "fundraising"]);
+    for (const id of ["operations", "rfp"]) {
+      expect(visibleEventTabs().map(tab => tab.id)).not.toContain(id);
+    }
+  });
+
   it("applies a saved tab order without losing new, unavailable, or duplicate tabs", () => {
     const tabs = visibleEventTabs("enterprise");
     const reordered = orderedEventTabs(tabs, ["vendors", "volunteers", "vendors", "share"]);
