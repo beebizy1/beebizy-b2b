@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "wouter";
 import { MapPin, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,11 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorNotice, PageHeader, Panel, PanelHeader, LoadingRows } from "@/components/primitives";
 import { usePreferences } from "@/app/preferences";
 import { useAccountExperience } from "@/app/useAccountExperience";
-import { useEvents, useOpenTasks } from "@/data/hooks";
+import { useEvents } from "@/data/hooks";
 import { eventLocationLabel } from "./events/calendar";
 import type { Event, UserSettings } from "@/data/entities";
 import { formatInZone } from "@/lib/datetime";
-import { TaskRow } from "./Tasks";
+import OutstandingTasks from "./OutstandingTasks";
 import { useWorkspaceProfile } from "@/app/useWorkspaceProfile";
 import SantaClaraDashboard from "./SantaClaraDashboard";
 
@@ -89,42 +89,6 @@ function groupEvents(
     else groups.set(key, [event]);
   }
   return [...groups.entries()];
-}
-
-const DASHBOARD_TASK_LIMIT = 3;
-
-function OutstandingTasks({ events }: { events: Event[] }) {
-  const { data, isLoading, isError, error, refetch } = useOpenTasks();
-  const [expanded, setExpanded] = useState(false);
-  const tasks = useMemo(() => {
-    const eventIds = new Set(events.map(event => event.id));
-    return (data ?? []).filter(task => eventIds.has(task.eventId)).sort((a, b) => {
-      if (!a.dueDate) return b.dueDate ? 1 : 0;
-      if (!b.dueDate) return -1;
-      return Date.parse(a.dueDate) - Date.parse(b.dueDate);
-    });
-  }, [data, events]);
-
-  return (
-    <Panel aria-label="Outstanding tasks">
-      <PanelHeader
-        title={isLoading || isError ? "Outstanding tasks" : `Outstanding tasks (${tasks.length})`}
-        actions={tasks.length > DASHBOARD_TASK_LIMIT && (
-          <Button variant="outline" size="sm" aria-expanded={expanded} aria-controls="dashboard-tasks"
-            onClick={() => setExpanded(value => !value)}>
-            {expanded ? "Show fewer" : `Show all ${tasks.length} tasks`}
-          </Button>
-        )}
-      />
-      {isError ? <ErrorNotice error={error} title="Couldn’t load outstanding tasks" onRetry={() => void refetch()} /> :
-        isLoading ? <LoadingRows rows={2} className="p-4" /> :
-        tasks.length === 0 ? <p className="px-5 py-6 text-sm text-muted-foreground">No outstanding tasks across your active events.</p> : (
-          <ul id="dashboard-tasks" className="grid gap-3 p-4 md:grid-cols-3 [&>li]:min-w-0 [&>li]:rounded-lg [&>li]:border [&>li]:border-hairline [&>li]:py-4">
-            {(expanded ? tasks : tasks.slice(0, DASHBOARD_TASK_LIMIT)).map(task => <TaskRow key={task.id} task={task} />)}
-          </ul>
-        )}
-    </Panel>
-  );
 }
 
 function PortfolioDashboard() {

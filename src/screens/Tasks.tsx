@@ -47,7 +47,7 @@ function groupKey(task: OpenTask, grouping: Grouping): string {
   return task.assignedTo ?? "Unassigned";
 }
 
-export function TaskRow({ task }: { task: OpenTask }) {
+function TaskRow({ task }: { task: OpenTask }) {
   const update = useUpdateChecklistItem();
   const { date: formatDate, when } = usePreferences();
 
