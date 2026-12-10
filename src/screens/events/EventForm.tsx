@@ -60,7 +60,7 @@ interface FormState {
   locationId: string;
   freeTextVenue: string;
   capacity: string;
-  status: EventStatus;
+  statusOverride?: EventStatus;
   category: string;
   templateId: string;
 }
@@ -75,7 +75,6 @@ const EMPTY: FormState = {
   locationId: NO_VENUE,
   freeTextVenue: "",
   capacity: "",
-  status: "draft",
   category: "Summit",
   templateId: NO_TEMPLATE,
 };
@@ -88,7 +87,7 @@ export default function EventForm({ id }: { id?: string }) {
   const { data: locations } = useLocations();
   const { data: templates } = useTemplates();
   const { data: settings, isLoading: loadingSettings } = useSettings();
-  const { data: existing, isLoading, isError, error } = useEvent(id ?? "");
+  const { data: existing, isLoading, isError, error } = useEvent(id ?? "", 15_000);
 
   const createEvent = useCreateEvent();
   const createFromTemplate = useCreateEventFromTemplate();
@@ -96,6 +95,11 @@ export default function EventForm({ id }: { id?: string }) {
   const shareAuction = useShareAuction();
 
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, experience }));
+  // Follow the saved status as the event refreshes, keeping the other fields local.
+  const savedStatus = existing?.status ?? "draft";
+  const status = existing?.shareToken && form.statusOverride === "draft"
+    ? savedStatus
+    : form.statusOverride ?? savedStatus;
   const [touched, setTouched] = useState(false);
   const [fundraiserHasAuction, setFundraiserHasAuction] = useState<boolean | null>(null);
   const launchProgress = useEventLaunchProgress(existing);
@@ -125,7 +129,6 @@ export default function EventForm({ id }: { id?: string }) {
       locationId: existing.locationId ?? NO_VENUE,
       freeTextVenue: existing.locationId ? "" : (existing.location ?? ""),
       capacity: existing.capacity === null ? "" : String(existing.capacity),
-      status: existing.status,
       category: existing.category,
       templateId: NO_TEMPLATE,
     });
@@ -178,16 +181,17 @@ export default function EventForm({ id }: { id?: string }) {
       locationId: form.locationId === NO_VENUE ? null : form.locationId,
       location: form.locationId === NO_VENUE ? form.freeTextVenue.trim() || null : null,
       capacity: form.capacity.trim() === "" ? null : Number.parseInt(form.capacity, 10),
-      status: form.status,
+      status,
       category: form.category,
     };
 
     if (isEdit && id) {
+      const { status: selectedStatus, ...details } = draft;
       updateEvent.mutate(
         { id, patch: confirming ? {
           date: draft.date, endDate: draft.endDate, timeZone: draft.timeZone,
           location: draft.location, locationId: draft.locationId,
-        } : draft },
+        } : selectedStatus === savedStatus ? details : draft },
         {
           onSuccess: async () => {
             if (!confirming && form.category === "Fundraiser" && fundraiserHasAuction && !existing?.auctionPublicToken) {
@@ -254,7 +258,7 @@ export default function EventForm({ id }: { id?: string }) {
   };
 
   if (isEdit && (isLoading || (existing && !existing.timeZone && loadingSettings))) return <LoadingRows rows={5} />;
-  if (isEdit && isError) return <ErrorNotice error={error} title="Couldn't load this event" />;
+  if (isEdit && isError && !existing) return <ErrorNotice error={error} title="Couldn't load this event" />;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -444,18 +448,27 @@ export default function EventForm({ id }: { id?: string }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="status">Status</Label>
-              <Select value={form.status} onValueChange={(value) => { if (value) set("status", value as EventStatus); }}>
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EVENT_STATUSES.filter(status => status !== "draft" || !existing?.shareToken).map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {status}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <select
+                id="status"
+                value={status}
+                aria-describedby="event-status-help"
+                className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm"
+                onChange={event => {
+                  const choice = event.target.value as EventStatus;
+                  set("statusOverride", choice === savedStatus ? undefined : choice);
+                }}
+              >
+                {EVENT_STATUSES.filter(value => value !== "draft" || !existing?.shareToken).map(value => (
+                  <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>
+                ))}
+              </select>
+              <p id="event-status-help" role="status" className="text-xs leading-5 text-muted-foreground">
+                {status !== savedStatus ? "Save to apply this status."
+                  : status === "draft" ? "Updates automatically when you publish the registration page."
+                  : status === "published" && existing?.shareToken ? "Your registration page is live."
+                  : status === "published" ? "Publish the registration page to get a guest link."
+                  : "Registration is closed."}
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="capacity">Capacity</Label>

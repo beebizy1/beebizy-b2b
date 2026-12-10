@@ -34,7 +34,7 @@ export default function EventsIndex() {
   const [locationId, setLocationId] = useState<string>(ALL_LOCATIONS);
   const [search, setSearch] = useState("");
 
-  const { data: events, isLoading, isError, error, refetch } = useEvents();
+  const { data: events, isLoading, isError, error, refetch } = useEvents(undefined, 15_000);
   const {
     data: locations,
     isError: locationsAreUnavailable,

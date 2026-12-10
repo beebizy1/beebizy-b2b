@@ -322,10 +322,10 @@ export function useAllEventHealth(): UseQueryResult<EventHealth[], Error> {
 
 /* --------------------------------------------------------------------- events */
 
-export function useEvents(filter?: EventFilter) {
+export function useEvents(filter?: EventFilter, refetchInterval?: number) {
   const { experience } = useAccountExperience();
   const scopedFilter = { ...filter, experience: filter?.experience ?? experience };
-  return useAdapterQuery(qk.eventList(scopedFilter), (a) => a.events.list(scopedFilter));
+  return useAdapterQuery(qk.eventList(scopedFilter), (a) => a.events.list(scopedFilter), { refetchInterval });
 }
 
 export function useEvent(id: string, refetchInterval?: number): UseQueryResult<Event | null, Error> {
