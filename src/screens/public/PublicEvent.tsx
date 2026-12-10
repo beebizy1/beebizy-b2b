@@ -36,7 +36,7 @@ export function PublicFrame({ children, event, shared, wide = false, token, invi
   const eventPath = token ? invitationAwarePath(`/e/${token}`, invitationToken) : null;
   const sectionPath = (hash: string) => eventPath ? `${eventPath}${hash}` : hash;
   const conferencePath = shared?.conferencePublished && token ? `/conference/${encodeURIComponent(token)}` : null;
-  const hasAgenda = Boolean(shared?.agenda.length || settings.agendaIntroduction);
+  const hasAgenda = settings.showAgenda && Boolean(settings.guestAgenda?.length || settings.agendaIntroduction);
   const hasSponsors = Boolean(shared?.sponsors.length);
   const agendaHref = hasAgenda ? sectionPath("#agenda") : conferencePath && `${conferencePath}?section=agenda`;
   const sponsorsHref = hasSponsors ? sectionPath("#sponsors") : conferencePath && `${conferencePath}?section=sponsors`;
@@ -115,7 +115,7 @@ export function PublicEventPage({ token }: { token: string }) {
   // they don't have.
   const { data: shared, isLoading, isError, error, refetch } = useEventByShareToken(token);
   const event = shared?.event ?? null;
-  const agenda = shared?.agenda;
+  const agenda = event?.registrationPage?.guestAgenda ?? [];
   const tickets = shared?.tickets;
   const sponsors = shared?.sponsors ?? [];
   const volunteerNeeds = shared?.volunteerNeeds ?? [];
@@ -286,7 +286,6 @@ export function PublicEventPage({ token }: { token: string }) {
                 </section>
               );
             })}
-            {(agenda ?? []).length === 0 ? <p className="border-t border-hairline px-5 py-4 text-sm text-muted-foreground">Detailed times will appear here when the schedule is ready.</p> : null}
           </Panel>
           </section>
         ) : null}

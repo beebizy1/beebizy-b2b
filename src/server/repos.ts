@@ -984,31 +984,6 @@ export async function eventByShareToken(
   };
 }
 
-/**
- * Public reads for a shared event. Deliberately narrow: the agenda and the ticket types
- * on sale, nothing else. The guest payload is built from these rather than filtered from
- * a fuller object, so budgets and guest lists cannot leak by omission.
- */
-export async function publicAgenda(eventId: string) {
-  const rows = await db
-    .select({
-      id: s.runOfShowItems.id,
-      eventId: s.runOfShowItems.eventId,
-      dayNumber: s.runOfShowItems.dayNumber,
-      startTime: s.runOfShowItems.startTime,
-      duration: s.runOfShowItems.durationMinutes,
-      title: s.runOfShowItems.title,
-      description: s.runOfShowItems.description,
-      responsible: s.runOfShowItems.responsible,
-      sortOrder: s.runOfShowItems.sortOrder,
-      createdAt: s.runOfShowItems.createdAt,
-    })
-    .from(s.runOfShowItems)
-    .where(eq(s.runOfShowItems.eventId, eventId))
-    .orderBy(...runOfShowOrderColumns());
-  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
-}
-
 export async function publicTickets(eventId: string) {
   const rows = await db
     .select()

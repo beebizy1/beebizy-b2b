@@ -1,4 +1,5 @@
-import type { Event, RunOfShowItem } from "./entities";
+import type { Event } from "./entities";
+import type { GuestAgendaItem } from "./registrationPage.ts";
 
 export interface RegistrationCopySuggestion {
   aboutHeading: string;
@@ -27,7 +28,7 @@ type RegistrationCopyEvent = Pick<Event, "title" | "category" | "description" | 
 
 export function buildRegistrationCopyFallback(
   event: RegistrationCopyEvent,
-  agenda: Array<Pick<RunOfShowItem, "title" | "startTime">>,
+  agenda: Array<Pick<GuestAgendaItem, "title" | "startTime">>,
   current: Partial<Pick<RegistrationCopySuggestion, "aboutHeading" | "aboutBody" | "agendaIntroduction">> = {},
 ): RegistrationCopySuggestion {
   const aboutHeading = current.aboutHeading?.trim() || (event.category === "Fundraiser" ? "Why we’re gathering" : `About ${event.title}`);

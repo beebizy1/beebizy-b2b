@@ -20,6 +20,21 @@ function editor(repo: RegistrationDesignDraftRepository, storage = device(), eve
 afterEach(() => { running.forEach(item => item.stop()); running.length = 0; });
 
 describe("invitation draft persistence", () => {
+  it("recovers an unfinished guest agenda independently of the production schedule", async () => {
+    const repo = repository();
+    const storage = device();
+    const first = editor(repo, storage);
+    await first.start(() => {});
+    const guestAgenda = [{id:"guest", dayNumber:2, title:"", description:"Draft notes", startTime:"14:00", duration:null}];
+    first.setPage(page => ({ ...page, guestAgenda }));
+    expect(editor(repo, storage).state.page.guestAgenda).toEqual(guestAgenda);
+    await first.flush();
+    first.stop();
+    const restored = editor(repo);
+    await restored.start(() => {});
+    expect(restored.state.page.guestAgenda).toEqual(guestAgenda);
+  });
+
   it("recovers unpublished RSVP confirmation copy on this device and from the server", async () => {
     const repo = repository();
     const storage = device();

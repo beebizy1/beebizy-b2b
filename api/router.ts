@@ -18,7 +18,7 @@ import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/se
 
 import { authorize, HttpError, requireBeebizyOperator, type RequestContext } from "../src/server/auth.ts";
 import { accountExperienceForEmail, canSwitchAccountExperience } from "../src/data/accountExperience.ts";
-import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage } from "../src/data/registrationPage.ts";
+import { DEFAULT_REGISTRATION_PAGE, publicRegistrationSettings } from "../src/data/registrationPage.ts";
 import { buildUniqueAttendanceReport } from "../src/data/attendanceReport.ts";
 import type { BudgetItem, ChecklistItem, Sponsorship } from "../src/data/entities.ts";
 import * as repos from "../src/server/repos.ts";
@@ -450,10 +450,10 @@ async function handlePublic(segments: string[], method: string, request: Request
   if (segments[0] === "public" && segments[1] === "events" && segments[2] && method === "GET" && !segments[3]) {
     const shared = await eventByShareToken(segments[2]);
     if (!shared) return json({ error: "This link is no longer active." }, 404);
-    const page = normalizeRegistrationPage(shared.event.registrationPage);
+    const page = publicRegistrationSettings(shared.event.registrationPage);
 
-    const [agenda, tickets, sponsors, volunteerNeeds, {document}] = await Promise.all([
-      page.showAgenda ? repos.publicAgenda(shared.event.id) : Promise.resolve([]),
+    const agenda = page.guestAgenda ?? [];
+    const [tickets, sponsors, volunteerNeeds, {document}] = await Promise.all([
       repos.publicTickets(shared.event.id),
       page.showSponsors ? repos.publicSponsors(shared.event.id) : Promise.resolve([]),
       page.showVolunteerSignup ? repos.publicVolunteerNeeds(shared.event.id) : Promise.resolve([]),
@@ -463,7 +463,7 @@ async function handlePublic(segments: string[], method: string, request: Request
     // bids are not in this payload at all, rather than filtered out in the client. The
     // agenda and tickets ride along because the guest has no session to fetch them with.
     const apparelSettings = { questionIds: document.apparel.questionIds, cutoffAt: document.apparel.cutoffAt };
-    return json({ event: shared.event, ...(shared.conferencePublished ? { conferencePublished: true, conferenceLogo: shared.conferenceLogo || undefined } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
+    return json({ event: { ...shared.event, registrationPage: page }, ...(shared.conferencePublished ? { conferencePublished: true, conferenceLogo: shared.conferenceLogo || undefined } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
   }
   if (segments[0] === "public" && segments[1] === "floorplans" && segments[2] && method === "GET") {
     const shared = await repos.publicFloorplan(segments[2]);
@@ -914,7 +914,7 @@ async function handleAuthed(
         }).parse(body);
         const event = await repos.events.get(ctx, input.eventId);
         if (!event) throw new HttpError(404, "This event no longer exists.");
-        const agenda = await repos.runOfShow.list(ctx, input.eventId);
+        const agenda = publicRegistrationSettings(event.registrationPage).guestAgenda ?? [];
         return json(await generateRegistrationCopy({ event, agenda, current: input, userId: ctx.userId }));
       }
       if (a === "post-event-copy" && method === "POST") {

@@ -158,7 +158,7 @@ import { googleSheetCsvUrl } from "../import";
 import { assignmentSummaryCounts } from "../assignmentSummary";
 import { feedbackDraftSchema, feedbackValidationMessage } from "../feedback";
 import { volunteerCoverage } from "../santaClara";
-import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage, normalizeRegistrationPagePatch } from "../registrationPage";
+import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage, normalizeRegistrationPagePatch, publicRegistrationSettings } from "../registrationPage";
 import { preparePublicRsvpParty } from "../publicRsvpParty";
 import { normalizeEventNavigation } from "../eventNavigation";
 import { buildPostEventCopyFallback, buildRegistrationCopyFallback } from "../eventCopy";
@@ -514,13 +514,11 @@ const events: EventsRepository = {
     if (!event) return null;
     // Assembled exactly like the server's public payload, so the guest page is exercised
     // by the demo rather than only in production.
+    const page = publicRegistrationSettings(event.registrationPage);
     return copy({
-      event,
+      event: { ...event, registrationPage: page },
       apparelSettings: eventOperations.get(event.id)?.document.apparel,
-      agenda: store()
-        .runOfShow.filter((item) => item.eventId === event.id && normalizeRegistrationPage(event.registrationPage).showAgenda)
-        .sort(compareRunOfShowItems)
-        .map(({ assignedEmail: _assignedEmail, completed: _completed, ...publicCue }) => publicCue),
+      agenda: page.guestAgenda ?? [],
       tickets: store().tickets.filter((ticket) => ticket.eventId === event.id && ticket.isActive),
       sponsors: normalizeRegistrationPage(event.registrationPage).showSponsors
         ? store().sponsorships
@@ -3190,7 +3188,7 @@ export const memoryAdapter: DataAdapter = {
     registrationCopy: async (input) => {
       await wait();
       const event = requireEvent(input.eventId);
-      const agenda = store().runOfShow.filter((cue) => cue.eventId === event.id);
+      const agenda = publicRegistrationSettings(event.registrationPage).guestAgenda ?? [];
       return buildRegistrationCopyFallback(event, agenda, input);
     },
     postEventCopy: async (input) => {

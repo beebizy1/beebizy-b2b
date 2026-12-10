@@ -12,7 +12,7 @@
  */
 
 import type { Cents } from "./money.ts";
-import type { RegistrationPageSettings } from "./registrationPage.ts";
+import type { GuestAgendaItem, RegistrationPageSettings } from "./registrationPage.ts";
 import type { AccountExperience } from "./accountExperience.ts";
 import type { EventNavigationSettings } from "./eventNavigation.ts";
 
@@ -641,9 +641,6 @@ export interface RunOfShowItemDraft {
 }
 
 export type RunOfShowItemPatch = Partial<RunOfShowItemDraft>;
-
-/** Run-of-show fields that are safe to publish on an unauthenticated event page. */
-export type PublicRunOfShowItem = Omit<RunOfShowItem, "assignedEmail" | "completed">;
 
 export const VOLUNTEER_STATUSES = ["scheduled", "confirmed", "checked_in", "completed", "cancelled"] as const;
 export type VolunteerStatus = (typeof VOLUNTEER_STATUSES)[number];
@@ -2178,7 +2175,7 @@ export interface PublicEventPayload {
   conferenceLogo?: string;
   apparelSettings?: import("./eventOperations").PublicApparelSettings;
   event: Event;
-  agenda: PublicRunOfShowItem[];
+  agenda: GuestAgendaItem[];
   tickets: TicketType[];
   sponsors: Array<Pick<Sponsorship, "companyName" | "tier" | "logoUrl">>;
   volunteerNeeds: VolunteerNeedWithCoverage[];

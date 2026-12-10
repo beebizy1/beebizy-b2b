@@ -124,8 +124,15 @@ describe("events", () => {
     // fetch them with, and the workspace's zone because their own is the wrong answer.
     const shared = (await memoryAdapter.events.getByShareToken(first.shareToken))!;
     expect(shared.event.id).toBe("evt-cab");
-    expect(shared.agenda.every((cue) => cue.eventId === "evt-cab")).toBe(true);
-    expect(shared.agenda.every((cue) => !("assignedEmail" in cue) && !("completed" in cue))).toBe(true);
+    expect(shared.agenda).toEqual([]);
+    expect(JSON.stringify(shared)).not.toContain("Private owner details stay private");
+    const item = { id:"guest-1", title:"Public welcome", dayNumber:1, startTime:"10:00", description:"Meet in the lobby", duration:10 };
+    await memoryAdapter.events.updateRegistrationPage("evt-cab", { guestAgenda:[item], showAgenda:true });
+    expect((await memoryAdapter.events.getByShareToken(first.shareToken))?.agenda).toEqual([item]);
+    expect((await memoryAdapter.runOfShow.list("evt-cab")).some(cue => cue.title === item.title)).toBe(false);
+    await memoryAdapter.events.updateRegistrationPage("evt-cab", { showAgenda:false });
+    expect(JSON.stringify(await memoryAdapter.events.getByShareToken(first.shareToken))).not.toContain(item.title);
+    expect((await memoryAdapter.events.get("evt-cab"))?.registrationPage.guestAgenda).toEqual([item]);
     expect(shared.tickets.every((ticket) => ticket.eventId === "evt-cab" && ticket.isActive)).toBe(true);
     expect(shared.timeZone).toBe(DEFAULT_USER_SETTINGS.timeZone);
   });
