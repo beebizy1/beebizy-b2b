@@ -30,6 +30,7 @@ import { EVENT_CATEGORIES, EVENT_STATUSES, type EventDraft, type EventStatus } f
 import { useAccountExperience } from "@/app/useAccountExperience";
 import type { AccountExperience } from "@/data/accountExperience";
 import { eventDetailsReturnTarget, eventLaunchStepHref, type EventLaunchStepId } from "@/data/eventLaunchGuide";
+import EventSetup, { setupHref, useSetupSteps } from "./EventSetup";
 import EventLaunchContextBar from "./EventLaunchContextBar";
 import { useEventLaunchProgress } from "./useEventLaunchProgress";
 import {
@@ -98,6 +99,9 @@ export default function EventForm({ id }: { id?: string }) {
   const [touched, setTouched] = useState(false);
   const [fundraiserHasAuction, setFundraiserHasAuction] = useState<boolean | null>(null);
   const launchProgress = useEventLaunchProgress(existing);
+  const setup = experience === "standard" && (!isEdit || new URLSearchParams(search).get("guide") === "1");
+  const steps = useSetupSteps(Boolean(fundraiserHasAuction && form.category === "Fundraiser"));
+  const next = steps[1];
   const returnTarget = isEdit && id
     ? eventDetailsReturnTarget(id, search)
     : { href: "/app/events", label: "All events" as const };
@@ -185,6 +189,7 @@ export default function EventForm({ id }: { id?: string }) {
               }
             }
             toast({ title: "Saved", description: `“${draft.title}” is up to date.` });
+            if (setup && next) return navigate(setupHref(id, next));
             navigate(form.category === "Fundraiser" && fundraiserHasAuction
               ? `/app/events/${id}/fundraising?setup=auction`
               : returnTarget.href);
@@ -204,12 +209,14 @@ export default function EventForm({ id }: { id?: string }) {
           toast({ title: "Event created, but the donor link needs another try", description: linkError instanceof Error ? linkError.message : "Open Fundraising to create it." });
         }
       }
-      toast({
+      if (!setup) toast({
         title: "Event created",
         description: auctionSetup
           ? `Next, add auction items or copy the donor link for “${created.title}”.`
-          : `Next, build the invite list for “${created.title}”.`,
+          : created.title,
       });
+      if (setup && next) return navigate(setupHref(created.id, next));
+      if (experience === "santa-clara" && !auctionSetup) return navigate(`/app/events/${created.id}`);
       navigate(auctionSetup ? `/app/events/${created.id}/fundraising?setup=auction` : `/app/events/${created.id}/share`);
     };
 
@@ -242,7 +249,7 @@ export default function EventForm({ id }: { id?: string }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {guidedLaunchEdit && existing ? (
+      {setup ? <EventSetup steps={steps} current="edit" eventId={id} title={existing?.title ?? ""} /> : guidedLaunchEdit && existing ? (
         <EventLaunchContextBar
           activeStep={1}
           eventTitle={existing.title}

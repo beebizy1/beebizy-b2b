@@ -38,7 +38,7 @@ export function PublicFrame({ children, event, shared, wide = false, token, invi
   const conferencePath = shared?.conferencePublished && token ? `/conference/${encodeURIComponent(token)}` : null;
   const hasAgenda = Boolean(shared?.agenda.length || settings.agendaIntroduction);
   const hasSponsors = Boolean(shared?.sponsors.length);
-  const agendaHref = hasAgenda ? sectionPath("#agenda") : conferencePath;
+  const agendaHref = hasAgenda ? sectionPath("#agenda") : conferencePath && `${conferencePath}?section=agenda`;
   const sponsorsHref = hasSponsors ? sectionPath("#sponsors") : conferencePath && `${conferencePath}?section=sponsors`;
   return (
     <div className="min-h-dvh" style={style}>

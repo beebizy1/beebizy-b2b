@@ -50,20 +50,20 @@ export default function OutstandingTasks({ events }: { events: Event[] }) {
       {isError ? <ErrorNotice error={error} title="Couldn’t load outstanding tasks" onRetry={() => void refetch()} />
         : isLoading ? <LoadingRows rows={2} className="p-4" />
         : tasks.length === 0 ? <p className="px-5 py-6 text-sm">You’re all caught up. No open tasks for your active events.</p> : (
-          <ul id="dashboard-tasks" className="divide-y divide-hairline">
+          <ul id="dashboard-tasks" className="grid gap-3 p-4 lg:grid-cols-3">
             {visible.map(task => (
-              <li key={task.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:px-6">
+              <li key={task.id} className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-hairline bg-card p-4 shadow-xs">
                 <div className="min-w-0 space-y-1">
                   <Link href={`${eventSectionHref(task.eventId, "plan")}?task=${encodeURIComponent(task.id)}`}
-                    className="rounded-sm font-semibold text-foreground underline decoration-hairline underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere]">
+                    className="block rounded-sm font-semibold text-foreground underline decoration-hairline underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere]">
                     {task.title}
                   </Link>
-                  <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                  <p className="flex flex-col gap-1 pt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                     <span>{task.eventTitle}</span>
                     <span>{task.assignedTo ? `Assigned to ${task.assignedTo}` : "Unassigned"}</span>
                   </p>
                 </div>
-                <div className="flex items-center justify-between gap-4 text-sm sm:justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-sm">
                   <TaskDeadline dueDate={task.dueDate} />
                   <Button type="button" variant="outline" className="min-h-11 shrink-0"
                     aria-label={`Mark done: ${task.title}`} disabled={update.isPending}

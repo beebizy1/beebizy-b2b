@@ -6,7 +6,7 @@ import * as s from "./schema.ts";
 import { HttpError, requireEventAccess, requireWorkspaceAccess, type RequestContext } from "./auth.ts";
 import { events } from "./repos.ts";
 import { conferenceSetupSchema, eventSetupError, setupAttendeePreview, setupContent } from "../data/conferenceSetup.ts";
-import { conferenceContentSchema, emptyConferenceContent } from "../data/conference.ts";
+import { conferenceContentSchema, emptyConferenceContent, withAttendeeDetails } from "../data/conference.ts";
 import type { ConferenceAudience, ConferenceWorkspace } from "../data/conferenceWorkflow.ts";
 import { fromDateTimeLocalInputInZone } from "../lib/datetime.ts";
 import { agendaOrigin, attendeeGoogleConfig } from "./agendaTokens.ts";
@@ -57,13 +57,13 @@ export async function previewConference(ctx:RequestContext,eventId:string) {
   const {config}=await ownedConference(ctx,eventId);const preview=setupAttendeePreview(config.setupDraft!);
   preview.event={...preview.event,id:eventId,registrationPath:`/conference-admin/${eventId}`};
   preview.sessions=preview.sessions.map(session=>({...session,eventId}));
-  preview.content={...preview.content!,maps:config.document.maps,exhibitors:config.document.exhibitors,supportEmail:config.document.supportEmail,accent:config.document.accent};return preview;
+  preview.content=withAttendeeDetails(preview.content!, config.document);return preview;
 }
 export async function publishConference(ctx:RequestContext,eventId:string,raw:unknown) {
   const {config}=await ownedConference(ctx,eventId),body=z.object({revision:z.number().int().positive()}).parse(raw);
   if(body.revision!==config.revision)throw new HttpError(409,"This conference has changed. Reload the latest draft before publishing.");
   const portal=setupAttendeePreview(config.setupDraft!);
-  portal.content={...portal.content!,maps:config.document.maps,exhibitors:config.document.exhibitors,supportEmail:config.document.supportEmail,accent:config.document.accent};
+  portal.content=withAttendeeDetails(portal.content!, config.document);
   const ids=portal.sessions.map(session=>z.string().uuid().parse(session.id));
   if(new Set(ids).size!==ids.length)throw new HttpError(400,"Each session needs its own identity.");
   const sessionQueries=portal.sessions.map(({id,title,description,speaker,room,track,startsAt,endsAt,capacity,streamUrl})=>db.insert(s.eventSessions).values({id,eventId,workspaceId:ctx.workspaceId,title,description,speaker,room,track,startsAt:new Date(startsAt),endsAt:new Date(endsAt),capacity,streamUrl:streamUrl??"",status:"published"}).onConflictDoUpdate({target:s.eventSessions.id,set:{title,description,speaker,room,track,startsAt:new Date(startsAt),endsAt:new Date(endsAt),capacity,streamUrl:streamUrl??"",status:"published",revision:sql`${s.eventSessions.revision}+1`,updatedAt:new Date()},where:and(eq(s.eventSessions.eventId,eventId),eq(s.eventSessions.workspaceId,ctx.workspaceId),sql`(${capacity}::int is null or ${capacity}::int >= (select count(*) from session_rsvps r join registrations a on a.id=r.registration_id where r.session_id=${id} and r.selected and a.status='confirmed'))`)}));

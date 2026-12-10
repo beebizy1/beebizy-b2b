@@ -104,7 +104,7 @@ export default function TicketInvitationBuilder({ event, guided = false, onDone,
   const useEventGuestList = () => {
     setGuestRows(eventInvitees.map((guest) => `${guest.name}, ${guest.email}`).join("\n"));
     setPrefilledEventList(true);
-    toast({ title: `${eventInvitees.length} guests loaded from Step 2` });
+    toast({ title: `${eventInvitees.length} guests loaded from your invite list` });
   };
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { agendaDays, chosenSessions, sessionDay, sessionsOverlap, type AgendaChoice, type AgendaSession, type AttendeePortal, type PublicAgenda } from "@/data/attendeeAgenda";
 import { emptyConferenceContent, streamEmbed, type ConferenceExhibitor, type ConferenceSponsor } from "@/data/conference";
 import VenueMap from "./VenueMap";
+import ConferenceHome from "./ConferenceHome";
 import ConferenceLayout, { type ConferenceSection } from "./ConferenceLayout";
 import CommunityRoom, {type SocialAccess} from "./CommunityRoom";
 import "./community.css";
@@ -36,12 +37,12 @@ interface Props {
   onRate?:(session:AgendaSession)=>void;
 }
 const isExhibitor=(item:ConferenceSponsor|ConferenceExhibitor):item is ConferenceExhibitor=>"booth" in item;
-export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialSection="agenda",socialAccess,initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
+export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganizer,organizerPreview=false,initialSection,socialAccess,initialView="full",visitorChoices,entryRequestPath,onChoose,onRequestLink,onReadUpdates,onConnectGoogle,onSyncGoogle,onDisconnectGoogle,onDownloadCalendar,onRate}:Props){
   const reduced=useReducedMotion();const portal="attendee" in data?data:null;
   const content=data.content??emptyConferenceContent();
   const devicePlan=!portal&&Boolean(onChoose);
   const [questionSession,setQuestionSession]=useState('');
-  const [section,setSection]=useState<Section>(initialSection),[view,setView]=useState<"full"|"mine">(initialView);
+  const [section,setSection]=useState<Section>(initialSection ?? (initialView === "mine" && demo ? "agenda" : "home")),[view,setView]=useState<"full"|"mine">(initialView);
   const [day,setDay]=useState(""),[search,setSearch]=useState(""),[track,setTrack]=useState("all"),[expanded,setExpanded]=useState("");
   const [searchOpen,setSearchOpen]=useState(false);
   const [flight,setFlight]=useState<{id:number;title:string;from:{x:number;y:number};to:{x:number;y:number}}|null>(null);
@@ -66,6 +67,12 @@ export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganiz
     setFlight(null);setSection('agenda');setView('mine');setSearch('');setTrack('all');setMessage('');setExpanded('');
     if(selected.length&&!selected.some(session=>sessionDay(session,data.event.timeZone)===activeDay))setDay(sessionDay(selected[0],data.event.timeZone));
     if(!portal&&!onChoose)setAccessOpen(true);
+  }
+  useEffect(() => { window.scrollTo(0, 0); }, [section]);
+  function openSection(next: Section) {
+    if (next === "agenda") return fullAgenda();
+    setFlight(null);
+    setSection(next);
   }
   function fullAgenda(){setFlight(null);setSection('agenda');setView('full');setSearch('');setTrack('all');setExpanded('');setMessage('');}
   async function choose(session:AgendaSession,source?:HTMLElement){
@@ -96,8 +103,9 @@ export default function ConferenceApp({data,demo=false,error,onWelcome,onOrganiz
   const streamUrl=stream?.streamUrl??"";const embed=streamEmbed(streamUrl);
   return <div className="conference-app" style={{'--conf-accent':content.accent} as CSSProperties}><LayoutGroup id="conference">
     {demo&&onWelcome?<div className="conf-preview-strip"><button onClick={onWelcome}>Start page</button><span>DESIGN PREVIEW · {organizerPreview?'YOUR EVENT DRAFT':'FICTIONAL EVENT'}</span><button onClick={onOrganizer}>{organizerPreview?'Back to setup':'Organizer setup'} <ArrowRight size={12}/></button></div>:null}
-    <a className="conf-skip-link" href="#conference-main">Skip to agenda</a>
-    <ConferenceLayout entryRequestPath={entryRequestPath} data={data} demo={demo} organizerPreview={organizerPreview} section={section} selected={selected} onSection={value=>{setFlight(null);setSection(value);}} onMyAgenda={myAgenda} onSearch={()=>setSearchOpen(true)} onPartner={setPartner} onCalendar={()=>setCalendarOpen(true)}>
+    <a className="conf-skip-link" href="#conference-main">Skip to content</a>
+    <ConferenceLayout entryRequestPath={entryRequestPath} data={data} demo={demo} organizerPreview={organizerPreview} section={section} selected={selected} onSection={openSection} onMyAgenda={myAgenda} onSearch={()=>setSearchOpen(true)} onPartner={setPartner} onCalendar={()=>setCalendarOpen(true)}>
+      {section === "home" && <ConferenceHome data={data} saved={selected.length} unread={unread} onSection={openSection} onMyAgenda={myAgenda} />}
       {section==='agenda'?<main id="conference-main" className="conf-workspace" data-view={view}>
         {devicePlan&&view==='mine'?<p className="conf-device-note">Saved on this device. This plan does not reserve a seat.</p>:null}
         <section className="conf-agenda-controls" aria-label="Plan your day">

@@ -14,7 +14,12 @@ export function demoConference():AttendeePortal {
   return {
     event:{id:"conference-demo",title:"Forward Summit",timeZone:"America/Los_Angeles",startsAt:"2027-05-18T09:00:00-07:00",endsAt:"2027-05-19T18:00:00-07:00",imageUrl:null,registrationPath:"/conference-preview"},
     sessions,attendee:{id:"demo-attendee",name:"Alex"},choices:[],feedPath:"",calendar:{configured:false,connected:false,email:null,pending:false,lastSyncedAt:null,error:null},ratings:[],ratingSummaries:[],
-    content:{organization:"Forward community",tagline:"Good people. Fresh perspectives. What’s next.",logoUrl:"",accent:"#f4d70b",venueName:"Harbor Conference Center",supportEmail:"",sponsors:[
+    content:{attendeeGuide:{
+      beforeArrival:"Check in at the main lobby from 8:00 AM. Pick up your badge before heading to Pacific Hall.",
+      localGuide:"The waterfront cafés are a short walk from the west entrance. Take the promenade for a quiet lunch break.",
+      wifi:"Choose Harbor Guest. Ask for the access code at check-in.",
+      help:"Visit the welcome desk in the main lobby from 8:00 AM to 6:00 PM on both days.",
+    },organization:"Forward community",tagline:"Good people. Fresh perspectives. What’s next.",logoUrl:"",accent:"#f4d70b",venueName:"Harbor Conference Center",supportEmail:"",sponsors:[
       {id:"northstar",name:"northstar",tier:"Presenting partner",description:"Helping good ideas find their direction.",logoUrl:"",website:""},
       {id:"openfield",name:"openfield",tier:"Community partner",description:"More room for people and possibilities.",logoUrl:"",website:""},
       {id:"arc",name:"arc",tier:"Experience partner",description:"Connecting the dots between ideas and action.",logoUrl:"",website:""},

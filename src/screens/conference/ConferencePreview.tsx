@@ -26,6 +26,9 @@ function read(key: string): Preview {
       const saved = JSON.parse(raw) as Preview;
       if (["conference-demo", "conference-setup-preview"].includes(saved.event?.id) && Array.isArray(saved.sessions) && Array.isArray(saved.choices)) {
         saved.event.registrationPath = "/conference-preview";
+        if (saved.event.id === "conference-demo" && saved.content && !saved.content.attendeeGuide) {
+          saved.content.attendeeGuide = demoConference().content?.attendeeGuide;
+        }
         saved.sessions = saved.sessions.map(session => ({ ...session, reserved: session.capacity === null ? session.reserved : Math.min(session.capacity, session.reserved) }));
         return saved;
       }
@@ -39,8 +42,9 @@ function readSetup(): ConferenceSetupDraft {
 }
 const fingerprint = (draft: ConferenceSetupDraft) => JSON.stringify({ ...draft, step: 0 });
 export default function ConferencePreview() {
-  const [mode, setMode] = useState<"welcome" | "attendee" | "setup">("welcome");
-  const [activeKey, setActiveKey] = useState(lastPreviewKey);
+  const homePreview = new URLSearchParams(window.location.search).get("home") === "1";
+  const [mode, setMode] = useState<"welcome" | "attendee" | "setup">(homePreview ? "attendee" : "welcome");
+  const [activeKey, setActiveKey] = useState(() => homePreview ? firstVisitKey : lastPreviewKey());
   const [data, setData] = useState<Preview>(() => read(activeKey));
   const current = useRef(data); current.current = data;
   const storageKey = useRef(activeKey); storageKey.current = activeKey;

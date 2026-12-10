@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { conferenceContentSchema, emptyConferenceContent, withAttendeeDetails } from "./conference";
 import { blankConferenceSetup, eventSetupError, newSetupSession, setupAttendeePreview, setupSessionDocument } from "./conferenceSetup";
 
 function ready() {
@@ -21,6 +22,19 @@ describe("conference setup from scratch", () => {
     expect(portal.event.title).toBe("First conference");
     expect(portal.calendar.connected).toBe(false);
     expect(portal.feedPath).toBe("");
+  });
+  it("preserves home details through storage and fresh agenda previews, including older events", () => {
+    const guide = { beforeArrival: "Check in upstairs", wifi: "Ask at reception", localGuide: "Walk to lunch", help: "Room 102" };
+    const saved = conferenceContentSchema.parse(JSON.parse(JSON.stringify({
+      ...emptyConferenceContent(), attendeeGuide: guide, supportEmail: "events@example.com", accent: "#ffaa00",
+    })));
+    const updated = setupAttendeePreview({ ...ready(), venue: "Main Hall" }).content!;
+    const published = withAttendeeDetails(updated, saved);
+    expect(conferenceContentSchema.parse(published)).toMatchObject({
+      venueName: "Main Hall", attendeeGuide: guide, supportEmail: "events@example.com", accent: "#ffaa00",
+    });
+    expect(withAttendeeDetails(updated, emptyConferenceContent()).attendeeGuide).toBeUndefined();
+    expect(conferenceContentSchema.safeParse({ ...saved, attendeeGuide: { ...guide, wifi: "a".repeat(501) } }).success).toBe(false);
   });
   it("rejects sessions outside the event, invalid times and reversed date ranges", () => {
     const draft = ready();

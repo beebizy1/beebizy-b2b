@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AgendaSession } from "./attendeeAgenda";
 import type { GuestRegistrationImportDraft, WorkspaceMember } from "./entities";
 
-export const conferenceAdminSections = ["overview", "sessions", "attendees", "updates", "reports", "team", "imports", "access", "branding", "speakers"] as const;
+export const conferenceAdminSections = ["overview", "home", "sessions", "attendees", "updates", "reports", "team", "imports", "access", "branding", "speakers"] as const;
 export type ConferenceAdminSection = typeof conferenceAdminSections[number];
 export interface ConferenceDashboard {
   eventId: string;

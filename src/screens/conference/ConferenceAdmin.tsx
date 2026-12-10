@@ -6,6 +6,7 @@ import { useData } from "@/data/provider";
 import { DataError } from "@/data/adapter";
 import { usePrivateEditorDraft } from "@/hooks/usePrivateEditorDraft";
 import { GuestDraftStatus } from "@/components/GuestDraftStatus";
+import { withAttendeeDetails } from "@/data/conference";
 import { blankConferenceSetup, conferenceSetupSchema, setupAttendeePreview, type ConferenceSetupDraft } from "@/data/conferenceSetup";
 import type { ConferenceWorkspace } from "@/data/conferenceWorkflow";
 import type { AttendeePortal } from "@/data/attendeeAgenda";
@@ -87,7 +88,7 @@ function ConferenceEditor({initial}:{initial:ConferenceWorkspace|null}) {
         recordRef.current=latest;setRecord(latest);
         result.event={...result.event,id:latest.eventId,registrationPath:`/conference-admin/${latest.eventId}`};
         result.sessions=result.sessions.map(session=>({...session,eventId:latest.eventId}));
-        result.content={...result.content!,maps:extras.document.maps,exhibitors:extras.document.exhibitors,accent:extras.document.accent,supportEmail:extras.document.supportEmail};
+        result.content = withAttendeeDetails(result.content!, extras.document);
       }
       setPreview(result);setPreviewed(stamp(draft));window.scrollTo(0,0);
     }
@@ -103,8 +104,8 @@ function ConferenceLaunch({record,busy,onPublish,onDetailsSaved}:{record:Confere
     {live&&record?<><div className="conf-launch-links"><a href={record.publicPath!} target="_blank" rel="noreferrer" className="conf-text-button">Open conference app <ArrowRight size={14}/></a><a href={record.registrationPath!} target="_blank" rel="noreferrer" className="conf-text-button">Open registration page <ArrowRight size={14}/></a><button className="conf-text-button" onClick={()=>void navigator.clipboard.writeText(new URL(record.registrationPath!,window.location.origin).toString()).then(()=>setNotice('Registration link copied.')).catch(()=>setNotice('Open the registration page and copy its address.'))}>Copy registration link</button></div>
       <div className="conf-setup-subheading"><h2>Then, invite your attendees.</h2></div>
       <ConferenceInvitations record={record}/>
-      <ConferenceUpdates eventId={record.eventId}/><ConferenceExtras eventId={record.eventId} onSaved={onDetailsSaved}/>
-    </>:null}{notice?<p className="conf-message" role="status">{notice}</p>:null}
+      <ConferenceUpdates eventId={record.eventId}/>
+    </>:null}{record && <ConferenceExtras eventId={record.eventId} onSaved={onDetailsSaved}/>}{notice?<p className="conf-message" role="status">{notice}</p>:null}
   </div>;
 }
 function ConferenceUpdates({eventId}:{eventId:string}) {

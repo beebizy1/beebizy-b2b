@@ -19,7 +19,7 @@ export default function ConferenceEntry({ token }: { token: string }) {
   useEffect(() => { void recovery.start(setState); return () => recovery.stop(); }, [recovery]);
   const change = (key: string, value: string) => recovery.setValues({ ...recovery.state.values, [key]: value });
   return <div className="conf-manager"><main className="cm-card" style={{ maxWidth: 680, margin: '40px auto' }}>
-    <Link href={`/conference/${token}`} className="cm-secondary">Back to the agenda</Link>
+    <Link href={`/conference/${token}`} className="cm-secondary">Back to conference home</Link>
     <h1 className="cm-section-title" style={{ marginTop: 24 }}>Ask to join the event</h1>
     {event.isPending ? <p role="status">Loading the event…</p> : event.error ? <p className="cm-alert" role="alert">{event.error instanceof Error ? event.error.message : 'This event could not load.'}</p> : <>
       <p className="cm-intro">{event.data?.event.title}. The event team reviews your request. Submitting this form does not reserve a session or send an invitation.</p>

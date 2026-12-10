@@ -37,7 +37,7 @@ export default function ConferenceLive({token,id}:{token?:string;id?:string}) {
   if(!portal)return <VisitorConferenceAgenda key={data.event.id} data={data} token={token}/>;
   const update=(next:AttendeePortal)=>{cache.setQueryData(key,next);};
   const calendarResult=new URLSearchParams(window.location.search).get('calendar');
-  return <><ConferenceApp data={data} socialAccess={id?{id,access}:undefined} initialView={portal?.choices.some(choice=>choice.selected)?'mine':'full'} error={calendarResult==='error'?'Google Calendar could not be connected. Open Sync calendar to try again. Your agenda is still saved.':undefined}
+  return <><ConferenceApp data={data} initialSection={calendarResult ? "agenda" : "home"} socialAccess={id?{id,access}:undefined} initialView={portal?.choices.some(choice=>choice.selected)?'mine':'full'} error={calendarResult==='error'?'Google Calendar could not be connected. Open Sync calendar to try again. Your agenda is still saved.':undefined}
     onRequestLink={token?async(email)=>(await repo.agenda.requestAccess(token,email)).message:undefined}
     onChoose={id?async(session,selected)=>update(await repo.agenda.choose(id,access,session.id,selected)):undefined}
     onReadUpdates={id?async(ids)=>{await repo.conference.readAnnouncements(id,access,ids);await query.refetch();}:undefined}

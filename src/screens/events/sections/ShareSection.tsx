@@ -177,7 +177,7 @@ function RegistrationPreview({ event, settings, sponsors, hasTickets, timeZone }
   );
 }
 
-export default function ShareSection({ event }: { event: Event }) {
+export default function ShareSection({ event, setup }: { event: Event; setup?: {step:string; next:string|null} }) {
   const [, navigate] = useLocation();
   const search = useSearch();
   const share = useShareEvent();
@@ -215,7 +215,7 @@ export default function ShareSection({ event }: { event: Event }) {
       await update.mutateAsync({ id: event.id, patch: registrationDesignPatch(registrationPage) });
       await share.mutateAsync({ id: event.id });
       recovery.markPublished(registrationPage);
-      toast({ title: "Registration site published", description: "Copy the link and send it to your guests." });
+      if (!setup) toast({ title: "Registration site published", description: "Copy the link and send it to your guests." });
     } catch (error) {
       toast({ title: "Couldn't publish the site", description: error instanceof Error ? error.message : "Please try again." });
     }
@@ -248,8 +248,9 @@ export default function ShareSection({ event }: { event: Event }) {
       {
         onSuccess: () => {
           recovery.markPublished(registrationPage);
-          toast({ title: "Registration site saved", description: "The public page now uses this design." });
-          if (returnAfterSave) returnToLaunchGuide();
+          if (!setup || !returnAfterSave) toast({ title: "Registration site saved", description: event.shareToken ? "The public page now uses this design." : "Your page is private until you publish it." });
+          if (returnAfterSave && setup?.next) navigate(setup.next);
+          else if (returnAfterSave) returnToLaunchGuide();
         },
         onError: (error) => toast({ title: "Couldn't save the registration site", description: error.message }),
       },
@@ -336,10 +337,36 @@ export default function ShareSection({ event }: { event: Event }) {
     navigate(eventLaunchStepHref(event.id, step));
   };
 
+  if (setup?.step === "build") return (
+    <Panel>
+      <PanelHeader title="Registration page" description="Choose what guests see when they open your invitation." />
+      <div className="grid gap-5 p-5">
+        <div role="status" className="rounded-lg border border-hairline bg-surface p-3 text-xs text-muted-foreground">{designState.message}{designState.remote ? <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => recovery.useServerDraft()}>Recover server draft</Button> : null}</div>
+        <Label className="grid gap-2">Event headline
+          <Input maxLength={120} placeholder={event.title} value={draft.headline} onChange={e => setDraft(current => ({...current, headline:e.target.value}))} />
+        </Label>
+        <Label className="grid gap-2">Welcome message
+          <Textarea rows={4} maxLength={2000} value={draft.welcomeMessage} placeholder={event.description || "What should guests know?"} onChange={e => setDraft(current => ({...current, welcomeMessage:e.target.value}))} />
+        </Label>
+        <Label className="grid gap-2">Guest types, separated by commas
+          <Input value={guestTypesInput} placeholder="General, VIP, Speaker" onChange={e => setGuestTypesInput(e.target.value)} />
+        </Label>
+        <Button className="justify-self-start" disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
+      </div>
+    </Panel>
+  );
+  if (setup?.step === "send" && !event.shareToken) return (
+    <Panel className="space-y-4 p-5">
+      <h2 className="font-semibold">Publish your registration page</h2>
+      <p>Publishing creates the guest link. You’ll review recipients before sending any invitations.</p>
+      <Button disabled={share.isPending || update.isPending} onClick={() => void publish()}>Publish registration page</Button>
+    </Panel>
+  );
+
   return (
     <div className="space-y-6">
-      {activeWorkspace === null ? (
-        <div id="event-launch-guide"><EventLaunchGuide event={event} focusStep={requestedStep} publishing={share.isPending || update.isPending} onDesignInvite={revealInvitationDesign} onPublishInvite={() => void publish()} onSendInvites={revealInvitationSender} onPriceTickets={revealTicketPricing} /></div>
+      {setup && setup.step !== "payments" ? null : activeWorkspace === null ? (
+        <div id="event-launch-guide"><EventLaunchGuide paymentsOnly={setup?.step === "payments"} event={event} focusStep={requestedStep} publishing={share.isPending || update.isPending} onDesignInvite={revealInvitationDesign} onPublishInvite={() => void publish()} onSendInvites={revealInvitationSender} onPriceTickets={revealTicketPricing} /></div>
       ) : (
         <EventLaunchContextBar
           activeStep={activeWorkspace === "design" ? 3 : activeWorkspace === "pricing" ? 4 : 6}
@@ -350,9 +377,9 @@ export default function ShareSection({ event }: { event: Event }) {
           onStepSelect={selectLaunchStep}
         />
       )}
-      {activeWorkspace === "pricing" ? <div id="guided-ticket-pricing"><GuidedTicketPricing event={event} onDone={returnToLaunchGuide} /></div> : null}
-      {activeWorkspace === "sender" ? <div id="guided-invitation-sender"><TicketInvitationBuilder event={event} guided onDone={returnToLaunchGuide} onEditDesign={revealInvitationDesign} /></div> : null}
-      {activeWorkspace === null || activeWorkspace === "design" ? <details className="rounded-xl border border-hairline bg-background" open={showDetails} onToggle={(event) => { setShowDetails(event.currentTarget.open); if (!event.currentTarget.open && activeWorkspace === "design") setActiveWorkspace(null); }}>
+      {activeWorkspace === "pricing" ? <div id="guided-ticket-pricing"><GuidedTicketPricing event={event} onDone={setup ? undefined : returnToLaunchGuide} /></div> : null}
+      {activeWorkspace === "sender" ? <div id="guided-invitation-sender"><TicketInvitationBuilder event={event} guided onDone={setup ? undefined : returnToLaunchGuide} onEditDesign={setup ? () => navigate(`/app/events/${event.id}/share?guide=1&step=invite-design`) : revealInvitationDesign} /></div> : null}
+      {(!setup && activeWorkspace === null) || activeWorkspace === "design" ? <details className="rounded-xl border border-hairline bg-background" open={showDetails} onToggle={(event) => { setShowDetails(event.currentTarget.open); if (!setup && !event.currentTarget.open && activeWorkspace === "design") setActiveWorkspace(null); }}>
         <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-foreground">{activeWorkspace === "design" ? "Invitation design and preview" : "Advanced public links and settings"}</summary>
         <div id="registration-site-builder" className="grid gap-6 border-t border-hairline p-5 2xl:grid-cols-[minmax(0,7fr)_minmax(340px,5fr)]">
       <div className="space-y-6">

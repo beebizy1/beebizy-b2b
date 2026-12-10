@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Download, ExternalLink, FileUp, LayoutDashboard, RefreshCw, ShieldCheck, Users, UserRoundCog } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, House, CalendarDays, Download, ExternalLink, FileUp, LayoutDashboard, RefreshCw, ShieldCheck, Users, UserRoundCog } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useData } from "@/data/provider";
 import { DataError } from "@/data/adapter";
@@ -11,6 +11,7 @@ import { conferenceAdminSections, type ConferenceDashboard as DashboardData } fr
 import type { ConferenceWorkspace } from "@/data/conferenceWorkflow";
 import type { AttendeePortal, PublicAgenda } from "@/data/attendeeAgenda";
 import type { SetupSession } from "@/data/conferenceSetup";
+import ConferenceExtras from "./ConferenceExtras";
 import ConferenceApp from "./ConferenceApp";
 import ConferenceSessionEditor from "./ConferenceSessionEditor";
 import { EventBranding, SpeakerAdmin } from "./ConferencePeopleAdmin";
@@ -20,7 +21,7 @@ import ConferenceAdminImports from "./ConferenceAdminImports";
 import { ConferenceAccessQueue, ConferenceTeamPanel } from "./ConferenceAdminAccess";
 import "./conference-admin.css";
 
-const navigation=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'sessions',label:'Sessions',icon:CalendarDays},{id:'attendees',label:'Attendees',icon:Users},{id:'updates',label:'Updates',icon:Bell},{id:'reports',label:'Reports',icon:Download},{id:'team',label:'Team',icon:UserRoundCog},{id:'imports',label:'Imports',icon:FileUp},{id:'access',label:'Access requests',icon:ShieldCheck},{id:'branding',label:'Branding',icon:LayoutDashboard},{id:'speakers',label:'Speakers',icon:Users}] as const;
+const navigation=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'home',label:'Home page',icon:House},{id:'sessions',label:'Sessions',icon:CalendarDays},{id:'attendees',label:'Attendees',icon:Users},{id:'updates',label:'Updates',icon:Bell},{id:'reports',label:'Reports',icon:Download},{id:'team',label:'Team',icon:UserRoundCog},{id:'imports',label:'Imports',icon:FileUp},{id:'access',label:'Access requests',icon:ShieldCheck},{id:'branding',label:'Branding',icon:LayoutDashboard},{id:'speakers',label:'Speakers',icon:Users}] as const;
 function format(stamp:string,zone:string){try{return new Intl.DateTimeFormat('en-US',{timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(stamp));}catch{return 'Check the session time';}}
 function errorText(error:unknown){return error instanceof Error?error.message:'This information could not load. Try again.';}
 export default function ConferenceDashboard({record,section='overview'}:{record:ConferenceWorkspace;section?:string}){
@@ -44,6 +45,12 @@ export default function ConferenceDashboard({record,section='overview'}:{record:
       {active==='attendees'?<ConferenceAttendees key={id} eventId={id} record={record} data={summary.data} onChanged={changed}/>:null}
       {active==='updates'?<ConferenceUpdateManager eventId={id} sessions={summary.data.sessions}/>:null}
       {active==='speakers'?<SpeakerAdmin eventId={id} sessions={summary.data.sessions}/>:null}
+      {active==='home' && <div className="conference-app" style={{minHeight:0}}>
+        <ConferenceExtras eventId={id} onSaved={async () => {
+          changed();
+          await showPreview();
+        }} />
+      </div>}
       {active==='branding'?<EventBranding eventId={id}/>:null}
       {active==='reports'?<ConferenceReportDownloads eventId={id} eventTitle={record.title} summary={summary.data}/>:null}
       {active==='team'?<ConferenceTeamPanel eventId={id}/>:null}

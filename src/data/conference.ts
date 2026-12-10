@@ -12,6 +12,12 @@ const mapAreaSchema=z.object({id:z.string().min(1).max(100),label,kind:z.enum(["
 const mapSchema=z.object({id:z.string().min(1).max(100),name:label,imageUrl:conferenceLink,areas:z.array(mapAreaSchema).max(300)}).strict();
 export const conferenceContentSchema=z.object({
   organization:z.string().max(160),tagline:z.string().max(240),logoUrl:conferenceLink,accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  attendeeGuide:z.object({
+    beforeArrival:z.string().max(2000),
+    localGuide:z.string().max(2000),
+    wifi:z.string().max(500),
+    help:z.string().max(1000),
+  }).strict().optional(),
   venueName:z.string().max(200),supportEmail:z.union([z.literal(""),z.string().email().max(320)]),
   sponsors:z.array(sponsorSchema).max(100),exhibitors:z.array(exhibitorSchema).max(300),maps:z.array(mapSchema).max(12),
 }).strict().superRefine((value,context)=>{
@@ -27,6 +33,12 @@ export type ConferenceSponsor=ConferenceContent["sponsors"][number];
 export type ConferenceExhibitor=ConferenceContent["exhibitors"][number];
 export type ConferenceMap=ConferenceContent["maps"][number];
 export const emptyConferenceContent=():ConferenceContent=>({organization:"",tagline:"",logoUrl:"",accent:"#f6d900",venueName:"",supportEmail:"",sponsors:[],exhibitors:[],maps:[]});
+/** Keep organizer-managed attendee details when the agenda builder regenerates its fields. */
+export function withAttendeeDetails(built: ConferenceContent, saved: ConferenceContent): ConferenceContent {
+  const { maps, exhibitors, supportEmail, accent, attendeeGuide } = saved;
+  return { ...built, maps, exhibitors, supportEmail, accent, attendeeGuide };
+}
+
 export interface ConferenceContentRecord {document:ConferenceContent;publishedDocument:ConferenceContent|null;revision:number;publishedRevision:number|null}
 export interface ConferenceAnnouncement {id:string;title:string;body:string;sessionId:string|null;publishedAt:string;read:boolean}
 export const announcementSchema=z.object({title:label,body:z.string().trim().min(1).max(4000),sessionId:z.string().uuid().nullable()}).strict();

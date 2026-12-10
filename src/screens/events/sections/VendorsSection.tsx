@@ -237,7 +237,7 @@ function VendorRow({ eventId, bookingId, ...props }: { eventId: string; bookingI
   );
 }
 
-export function VendorsPanel({ event }: { event: Event }) {
+export function VendorsPanel({ event, returnTo }: { event: Event; returnTo?: string }) {
   const showClientPricing = useMe().data?.canManageClientPricing === true;
   const { data: bookings, isLoading, isError, error, refetch } = useEventVendors(event.id);
   const { data: directory } = useVendors();
@@ -347,7 +347,7 @@ export function VendorsPanel({ event }: { event: Event }) {
           Book
         </Button>
         <Button asChild variant="outline" size="sm">
-          <Link href={`/app/vendors/new?eventId=${encodeURIComponent(event.id)}&returnTo=${encodeURIComponent(`/app/events/${event.id}/vendors`)}`}>
+          <Link href={`/app/vendors/new?eventId=${encodeURIComponent(event.id)}&returnTo=${encodeURIComponent(returnTo ?? `/app/events/${event.id}/vendors`)}`}>
             New vendor
           </Link>
         </Button>

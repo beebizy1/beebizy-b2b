@@ -18,6 +18,7 @@ import { toast } from "@/hooks/use-toast";
 import { useEventLaunchProgress } from "../useEventLaunchProgress";
 
 interface EventLaunchGuideProps {
+  paymentsOnly?: boolean;
   event: Event;
   publishing: boolean;
   focusStep?: EventLaunchStepId | null;
@@ -38,7 +39,7 @@ interface LaunchStep {
   action: ReactNode;
 }
 
-export default function EventLaunchGuide({ event, publishing, focusStep, onDesignInvite, onPublishInvite, onSendInvites, onPriceTickets }: EventLaunchGuideProps) {
+export default function EventLaunchGuide({ paymentsOnly, event, publishing, focusStep, onDesignInvite, onPublishInvite, onSendInvites, onPriceTickets }: EventLaunchGuideProps) {
   const { data: identity } = useMe();
   const startConnect = useStartStripeConnect();
   const [selectedStep, setSelectedStep] = useState<{ id: EventLaunchStepId; wasComplete: boolean } | null>(null);
@@ -145,6 +146,16 @@ export default function EventLaunchGuide({ event, publishing, focusStep, onDesig
       action: event.shareToken ? <Button type="button" size="sm" onClick={onSendInvites}>Open invitation sender</Button> : <Button type="button" size="sm" disabled={publishing} onClick={onPublishInvite}>{publishing ? "Creating link…" : "Create shareable link"}</Button>,
     },
   ];
+
+  if (paymentsOnly) {
+    const payment = steps.find(step => step.id === "payments");
+    if (!payment) return null;
+    return <Panel className="space-y-4 p-5">
+      <h2 className="text-lg font-semibold">{payment.title}</h2>
+      {payment.detail}
+      {payment.action}
+    </Panel>;
+  }
 
   const completedCount = steps.filter((step) => step.complete).length;
   const totalSteps = steps.length;
