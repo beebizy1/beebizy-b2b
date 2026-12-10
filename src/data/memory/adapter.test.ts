@@ -97,6 +97,18 @@ describe("events", () => {
     expect(await memoryAdapter.registrations.listForEvent("evt-gala")).toEqual([]);
   });
 
+  it("publishes the event with its registration page and preserves a closed status on retry", async () => {
+    const id = "evt-eng-offsite";
+    expect((await memoryAdapter.events.get(id))?.status).toBe("draft");
+    const first = await memoryAdapter.events.share(id);
+    expect((await memoryAdapter.events.get(id))?.status).toBe("published");
+    await memoryAdapter.events.update(id, {status:"draft"});
+    expect((await memoryAdapter.events.get(id))?.status).toBe("published");
+    await memoryAdapter.events.update(id, {status:"completed"});
+    expect(await memoryAdapter.events.share(id)).toEqual(first);
+    expect((await memoryAdapter.events.get(id))?.status).toBe("completed");
+  });
+
   it("mints a share token once and reuses it", async () => {
     const first = await memoryAdapter.events.share("evt-cab");
     const second = await memoryAdapter.events.share("evt-cab");

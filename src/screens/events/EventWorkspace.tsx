@@ -98,6 +98,7 @@ import {
   useSendAssignmentSummaries,
   useUpdateEvent,
 } from "@/data/hooks";
+import { timeZoneLabel } from "@/lib/datetime";
 import { usePreferences, type Preferences } from "@/app/preferences";
 import { eventSectionHref, eventSectionLabel, eventTabHref, eventTabsForEvent, orderedEventTabs, tabFromSlug, visibleEventTabs, type EventTab, type EventTabId } from "@/app/shell/nav";
 import { DEFAULT_EVENT_NAVIGATION, type EventNavigationSettings, type EventNavigationTabId, type HideableEventTabId } from "@/data/eventNavigation";
@@ -142,11 +143,11 @@ import {
  * 1am Portland is the next day there and the same day in Honolulu.
  */
 function formatRange(event: Event, prefs: Preferences): string {
-  const startText = prefs.date(event.date, "dayMonthYearTime");
+  const startText = `${prefs.date(event.date, "dayMonthYearTime")} ${timeZoneLabel(prefs.timeZone, new Date(event.date))}`;
   if (!event.endDate) return startText;
   const sameDay = prefs.daysUntil(event.endDate) === prefs.daysUntil(event.date);
   const endText = prefs.date(event.endDate, sameDay ? "time" : "dayMonthTime");
-  return `${startText} – ${endText}`;
+  return `${startText} – ${endText} ${timeZoneLabel(prefs.timeZone, new Date(event.endDate))}`;
 }
 
 function SortableEventTab({

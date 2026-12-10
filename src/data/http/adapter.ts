@@ -229,8 +229,13 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
     } catch {
       throw new DataError("unavailable", "Couldn't reach the server. Check your connection.");
     }
-    const text = await response.text();
-    const payload = text ? (JSON.parse(text) as unknown) : null;
+    let payload: unknown;
+    try {
+      const text = await response.text();
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      throw new DataError("unavailable", "The service is temporarily unavailable. Please try again.");
+    }
     if (!response.ok) {
       const message = payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error: unknown }).error)
@@ -392,7 +397,11 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
       // deliberately skips the authenticated client.
       getByShareToken: async (token) => {
         try {
-          return await publicRequest<PublicEventPayload>(`/public/events/${token}`);
+          const result = await publicRequest<PublicEventPayload>(`/public/events/${token}`, {
+            signal: AbortSignal.timeout?.(15000),
+          });
+          if (!result?.event) throw new DataError("unavailable", "The event could not load. Please try again.");
+          return result;
         } catch (error) {
           if (error instanceof DataError && error.code === "not-found") return null;
           throw error;

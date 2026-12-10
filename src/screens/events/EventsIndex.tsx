@@ -89,7 +89,7 @@ export default function EventsIndex() {
                     {location.name}
                   </SelectItem>
                 ))}
-                <SelectItem value={UNASSIGNED_LOCATION}>No saved venue</SelectItem>
+                <SelectItem value={UNASSIGNED_LOCATION}>Custom or undecided venue</SelectItem>
               </SelectContent>
             </Select>
             <Button asChild>

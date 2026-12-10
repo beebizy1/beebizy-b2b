@@ -435,6 +435,7 @@ const events: EventsRepository = {
     const event = required(store().events.find((e) => e.id === id), `Event ${id} no longer exists.`);
     const before = copy(event) as unknown as Record<string, unknown>;
     Object.assign(event, patch);
+    if (event.shareToken && event.status === "draft") event.status = "published";
     if ("navigation" in patch) event.navigation = normalizeEventNavigation(patch.navigation);
     if ("locationId" in patch) {
       const location = patch.locationId ? (store().locations.find((l) => l.id === patch.locationId) ?? null) : null;
@@ -503,6 +504,7 @@ const events: EventsRepository = {
     await wait();
     const event = required(store().events.find((e) => e.id === id), `Event ${id} no longer exists.`);
     event.shareToken ??= newId("share");
+    if (event.status === "draft") event.status = "published";
     return { shareToken: event.shareToken };
   },
 

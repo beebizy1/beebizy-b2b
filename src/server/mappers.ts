@@ -96,7 +96,7 @@ export function toEvent(
     locationId: row.locationId,
     locationRecord: location,
     capacity: row.capacity,
-    status: row.status,
+    status: row.shareToken && row.status === "draft" ? "published" : row.status,
     category: row.category,
     imageUrl: row.imageUrl,
     registrationCount: extras.registrationCount ?? 0,

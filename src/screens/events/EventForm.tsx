@@ -6,7 +6,7 @@
  * template, which copies its checklist, run of show and budget in one write.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowLeft, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export default function EventForm({ id }: { id?: string }) {
   const { experience, canSwitchExperience } = useAccountExperience();
   const { data: locations } = useLocations();
   const { data: templates } = useTemplates();
-  const { data: settings } = useSettings();
+  const { data: settings, isLoading: loadingSettings } = useSettings();
   const { data: existing, isLoading, isError, error } = useEvent(id ?? "");
 
   const createEvent = useCreateEvent();
@@ -101,14 +101,20 @@ export default function EventForm({ id }: { id?: string }) {
   const launchProgress = useEventLaunchProgress(existing);
   const setup = experience === "standard" && (!isEdit || new URLSearchParams(search).get("guide") === "1");
   const steps = useSetupSteps(Boolean(fundraiserHasAuction && form.category === "Fundraiser"));
-  const next = steps[1];
+  const confirming = setup && isEdit && new URLSearchParams(search).get("step") === "confirm";
+  const currentStep = confirming ? "confirm" : "edit";
+  const next = steps[steps.findIndex(step => step.id === currentStep) + 1];
+  const zoneChanged = useRef(false);
+  const loadedId = useRef<string | null>(null);
   const returnTarget = isEdit && id
     ? eventDetailsReturnTarget(id, search)
     : { href: "/app/events", label: "All events" as const };
   const guidedLaunchEdit = isEdit && returnTarget.label === "Back to launch guide";
 
   useEffect(() => {
-    if (!existing) return;
+    if (!existing || loadedId.current === existing.id) return;
+    if (!existing.timeZone && loadingSettings) return;
+    loadedId.current = existing.id;
     setForm({
       experience: existing.experience ?? "standard",
       title: existing.title,
@@ -124,10 +130,10 @@ export default function EventForm({ id }: { id?: string }) {
       templateId: NO_TEMPLATE,
     });
     setFundraiserHasAuction(existing.category === "Fundraiser" && existing.auctionPublicToken ? true : null);
-  }, [existing, settings?.timeZone]);
+  }, [existing, settings?.timeZone, loadingSettings]);
 
   useEffect(() => {
-    if (!isEdit && settings?.timeZone) setForm((current) => ({ ...current, timeZone: settings.timeZone }));
+    if (!isEdit && !zoneChanged.current && settings?.timeZone) setForm((current) => ({ ...current, timeZone: settings.timeZone }));
   }, [isEdit, settings?.timeZone]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -157,7 +163,7 @@ export default function EventForm({ id }: { id?: string }) {
 
   const submit = () => {
     setTouched(true);
-    if (Object.keys(problems).length > 0 || (form.category === "Fundraiser" && fundraiserHasAuction === null)) return;
+    if (Object.keys(problems).length > 0 || (!confirming && form.category === "Fundraiser" && fundraiserHasAuction === null)) return;
 
     const startIso = fromDateTimeLocalInputInZone(form.start, form.timeZone);
     if (!startIso) return;
@@ -178,10 +184,13 @@ export default function EventForm({ id }: { id?: string }) {
 
     if (isEdit && id) {
       updateEvent.mutate(
-        { id, patch: draft },
+        { id, patch: confirming ? {
+          date: draft.date, endDate: draft.endDate, timeZone: draft.timeZone,
+          location: draft.location, locationId: draft.locationId,
+        } : draft },
         {
           onSuccess: async () => {
-            if (form.category === "Fundraiser" && fundraiserHasAuction && !existing?.auctionPublicToken) {
+            if (!confirming && form.category === "Fundraiser" && fundraiserHasAuction && !existing?.auctionPublicToken) {
               try {
                 await shareAuction.mutateAsync(id);
               } catch (linkError) {
@@ -189,7 +198,7 @@ export default function EventForm({ id }: { id?: string }) {
               }
             }
             toast({ title: "Saved", description: `“${draft.title}” is up to date.` });
-            if (setup && next) return navigate(setupHref(id, next));
+            if (setup) return navigate(next ? setupHref(id, next) : "/app");
             navigate(form.category === "Fundraiser" && fundraiserHasAuction
               ? `/app/events/${id}/fundraising?setup=auction`
               : returnTarget.href);
@@ -244,12 +253,12 @@ export default function EventForm({ id }: { id?: string }) {
     navigate(eventLaunchStepHref(id, step));
   };
 
-  if (isEdit && isLoading) return <LoadingRows rows={5} />;
+  if (isEdit && (isLoading || (existing && !existing.timeZone && loadingSettings))) return <LoadingRows rows={5} />;
   if (isEdit && isError) return <ErrorNotice error={error} title="Couldn't load this event" />;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {setup ? <EventSetup steps={steps} current="edit" eventId={id} title={existing?.title ?? ""} /> : guidedLaunchEdit && existing ? (
+      {setup ? <EventSetup steps={steps} current={currentStep} eventId={id} title={existing?.title ?? ""} /> : guidedLaunchEdit && existing ? (
         <EventLaunchContextBar
           activeStep={1}
           eventTitle={existing.title}
@@ -280,7 +289,7 @@ export default function EventForm({ id }: { id?: string }) {
 
       <Panel>
         <PanelHeader
-          title={guidedLaunchEdit ? "Step 1. Event details" : "Details"}
+          title={confirming ? "Check the details guests will see" : guidedLaunchEdit ? "Step 1. Event details" : "Details"}
           description={guidedLaunchEdit ? "Set the basics, then save to return to the checklist and continue." : undefined}
         />
         <form
@@ -309,6 +318,7 @@ export default function EventForm({ id }: { id?: string }) {
             </div>
           ) : null}
 
+          {!confirming && <>
           {canSwitchExperience ? (
             <div className="space-y-1.5">
               <Label htmlFor="event-experience">Workspace view</Label>
@@ -346,6 +356,7 @@ export default function EventForm({ id }: { id?: string }) {
             />
           </div>
 
+          </>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="start">Starts</Label>
@@ -376,46 +387,46 @@ export default function EventForm({ id }: { id?: string }) {
 
           <div className="space-y-1.5">
             <Label htmlFor="event-time-zone">Event time zone</Label>
-            <Select value={form.timeZone} onValueChange={(value) => set("timeZone", value)}>
-              <SelectTrigger id="event-time-zone"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {timeZoneOptions.map((zone) => <SelectItem key={zone} value={zone}>{zone}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <select id="event-time-zone" className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              value={form.timeZone} onChange={event => {
+                zoneChanged.current = true;
+                set("timeZone", event.target.value);
+              }}>
+              {timeZoneOptions.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
+            </select>
             <p className="text-xs text-muted-foreground">Public pages, invitations, and event-day schedules use this event's zone, even when the planner works somewhere else.</p>
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="venue">Venue</Label>
-            <Select value={form.locationId} onValueChange={(value) => set("locationId", value)}>
-              <SelectTrigger id="venue">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_VENUE}>No saved venue</SelectItem>
-                {(locations ?? []).map((location) => (
-                  <SelectItem key={location.id} value={location.id}>
-                    {location.name}
-                    {location.city ? ` · ${location.city}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <select id="venue" className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              value={form.locationId} onChange={event => set("locationId", event.target.value)}>
+              <option value={NO_VENUE}>Enter a venue below</option>
+              {form.locationId !== NO_VENUE && !locations?.some(item => item.id === form.locationId) &&
+                <option value={form.locationId}>{existing?.location ?? "Current venue"}</option>}
+              {(locations ?? []).map(location => (
+                <option key={location.id} value={location.id}>
+                  {location.name}{location.city ? ` · ${location.city}` : ""}
+                </option>
+              ))}
+            </select>
             {form.locationId === NO_VENUE ? (
               <Input
                 value={form.freeTextVenue}
                 onChange={(inputEvent) => set("freeTextVenue", inputEvent.target.value)}
-                placeholder="Or type a one-off venue"
-                aria-label="One-off venue"
+                placeholder="Venue name and address, or leave blank for now"
+                aria-label="Venue name and address"
                 className="mt-2"
               />
             ) : null}
           </div>
 
+          {!confirming && <>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="category">Category</Label>
               <Select value={form.category} onValueChange={(value) => {
+                if (!value) return;
                 set("category", value);
                 if (value !== "Fundraiser") setFundraiserHasAuction(null);
               }}>
@@ -433,12 +444,12 @@ export default function EventForm({ id }: { id?: string }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="status">Status</Label>
-              <Select value={form.status} onValueChange={(value) => set("status", value as EventStatus)}>
+              <Select value={form.status} onValueChange={(value) => { if (value) set("status", value as EventStatus); }}>
                 <SelectTrigger id="status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {EVENT_STATUSES.map((status) => (
+                  {EVENT_STATUSES.filter(status => status !== "draft" || !existing?.shareToken).map((status) => (
                     <SelectItem key={status} value={status}>
                       {status}
                     </SelectItem>
@@ -463,7 +474,7 @@ export default function EventForm({ id }: { id?: string }) {
           {form.category === "Fundraiser" ? (
             <fieldset className="rounded-xl border border-primary/25 bg-primary-muted/25 p-4">
               <legend className="px-1 text-sm font-semibold text-foreground">Will this fundraiser include an auction?</legend>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">If yes, Beebizy will take you directly to auction setup after you save the event.</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">You can add auction items and share a donor link after saving the event.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" variant={fundraiserHasAuction === true ? "default" : "outline"} onClick={() => setFundraiserHasAuction(true)}>Yes, set up an auction</Button>
                 <Button type="button" variant={fundraiserHasAuction === false ? "default" : "outline"} onClick={() => setFundraiserHasAuction(false)}>No auction</Button>
@@ -472,13 +483,14 @@ export default function EventForm({ id }: { id?: string }) {
             </fieldset>
           ) : null}
 
-          <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+          </>}
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline pt-4">
             <Button asChild variant="outline" type="button">
               <Link href={returnTarget.href}>Cancel</Link>
             </Button>
             <Button type="submit" disabled={saving}>
               <Save className="mr-1.5 size-4" />
-              {isEdit ? "Save changes" : "Create event"}
+              {confirming ? "Confirm venue and date" : isEdit ? "Save changes" : "Create event"}
             </Button>
           </div>
         </form>

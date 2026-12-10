@@ -106,6 +106,7 @@ import { hubspotEventSourceStatus, listHubSpotRegistrationLists, recoverHubSpotE
 import { discardRunOfShowDraft, listRunOfShowDrafts, saveRunOfShowDraft } from "../src/server/runOfShowDrafts.ts";
 import { z, ZodError } from "zod";
 import { put } from "@vercel/blob";
+import { waitUntil } from "@vercel/functions";
 import { rfpDraftPatchSchema, rfpDraftSchema, rfpResponseSchema, publicProposalSchema } from "../src/data/rfp.ts";
 import {
   createAuctionCategory,
@@ -424,7 +425,9 @@ async function handlePublic(segments: string[], method: string, request: Request
   if (segments[0] === "public" && segments[1] === "events" && segments[2] && method === "POST") {
     if (segments[3] === "registrations") {
       const registration = await repos.publicRegistration(segments[2], await readBody(request));
-      await syncHubSpotRegistrationIfEnabled(registration.ownerId, registration.id);
+      // The RSVP is committed. A CRM outage must not prompt a second submission.
+      waitUntil(Promise.resolve(syncHubSpotRegistrationIfEnabled(registration.ownerId, registration.id))
+        .catch(() => console.warn("PUBLIC_RSVP_CRM_SYNC_FAILED", registration.id)));
       return json(registration, 201);
     }
     if (segments[3] === "volunteers") return json(await repos.publicVolunteerSignup(segments[2], await readBody(request)), 201);
@@ -449,16 +452,16 @@ async function handlePublic(segments: string[], method: string, request: Request
     if (!shared) return json({ error: "This link is no longer active." }, 404);
     const page = normalizeRegistrationPage(shared.event.registrationPage);
 
-    const [agenda, tickets, sponsors, volunteerNeeds] = await Promise.all([
+    const [agenda, tickets, sponsors, volunteerNeeds, {document}] = await Promise.all([
       page.showAgenda ? repos.publicAgenda(shared.event.id) : Promise.resolve([]),
       repos.publicTickets(shared.event.id),
       page.showSponsors ? repos.publicSponsors(shared.event.id) : Promise.resolve([]),
       page.showVolunteerSignup ? repos.publicVolunteerNeeds(shared.event.id) : Promise.resolve([]),
+      readEventOperations(shared.event.id),
     ]);
     // Only what the Share section promises is visible. Budgets, vendors, guest lists and
     // bids are not in this payload at all, rather than filtered out in the client. The
     // agenda and tickets ride along because the guest has no session to fetch them with.
-    const { document } = await readEventOperations(shared.event.id);
     const apparelSettings = { questionIds: document.apparel.questionIds, cutoffAt: document.apparel.cutoffAt };
     return json({ event: shared.event, ...(shared.conferencePublished ? { conferencePublished: true, conferenceLogo: shared.conferenceLogo || undefined } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
   }

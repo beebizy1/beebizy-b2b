@@ -1155,6 +1155,18 @@ describe("public event signup endpoints", () => {
     expect(authorize).not.toHaveBeenCalled();
   });
 
+  it("keeps the RSVP successful when CRM synchronization fails after registration", async () => {
+    const hubspot = await import("./hubspot");
+    vi.mocked(hubspot.syncHubSpotRegistrationIfEnabled).mockRejectedValueOnce(new Error("CRM unavailable"));
+    vi.mocked(publicRegistration).mockResolvedValueOnce({ id: "reg-1", ownerId: "ws-1" } as never);
+    const response = await handleRequest(new Request("http://localhost/api/public/events/share-1/registrations", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Ada", email: "ada@example.com", segment: "Investor" }),
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ id: "reg-1" });
+  });
+
   it("registers one guest without requiring a user session", async () => {
     vi.mocked(authorize).mockClear();
     vi.mocked(publicRegistration).mockResolvedValue({ id: "reg-1" } as never);

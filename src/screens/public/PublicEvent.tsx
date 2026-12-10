@@ -96,7 +96,7 @@ function EventHeading({ event, timeZone, token, registrationLabel, invitationTok
           <p className="text-xs font-black uppercase tracking-[0.2em]" style={{ color: settings.accentColor }}>You&apos;re invited</p>
           <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">{settings.headline || event.title}</h1>
           <dl className="mt-8 space-y-3 text-sm font-semibold sm:text-base">
-            <div className="flex items-center gap-3"><CalendarDays className="size-5 shrink-0" style={{ color: settings.accentColor }} aria-hidden="true" /><dt className="sr-only">When</dt><dd>{formatInZone(event.date, timeZone, "full")}{event.endDate ? ` to ${formatInZone(event.endDate, timeZone, "full")}` : ""}</dd></div>
+            <div className="flex items-center gap-3"><CalendarDays className="size-5 shrink-0" style={{ color: settings.accentColor }} aria-hidden="true" /><dt className="sr-only">When</dt><dd>{formatInZone(event.date, timeZone, "full")} {timeZoneLabel(timeZone, new Date(event.date))}{event.endDate ? ` to ${formatInZone(event.endDate, timeZone, "full")} ${timeZoneLabel(timeZone, new Date(event.endDate))}` : ""}</dd></div>
             {event.locationRecord || event.location ? <div className="flex items-center gap-3"><MapPin className="size-5 shrink-0" style={{ color: settings.accentColor }} aria-hidden="true" /><dt className="sr-only">Where</dt><dd>{event.locationRecord ? [event.locationRecord.name, event.locationRecord.city].filter(Boolean).join(", ") : event.location}</dd></div> : null}
           </dl>
           <div className="mt-8 flex flex-col gap-3 sm:w-fit sm:min-w-80">
@@ -113,7 +113,7 @@ export function PublicEventPage({ token }: { token: string }) {
   // One request, and it needs no session: the agenda and the ticket types arrive with the
   // event. Fetching them through the ordinary hooks would have asked a guest for a token
   // they don't have.
-  const { data: shared, isLoading, isError, error } = useEventByShareToken(token);
+  const { data: shared, isLoading, isError, error, refetch } = useEventByShareToken(token);
   const event = shared?.event ?? null;
   const agenda = shared?.agenda;
   const tickets = shared?.tickets;
@@ -129,10 +129,10 @@ export function PublicEventPage({ token }: { token: string }) {
       </PublicFrame>
     );
   }
-  if (isError) {
+  if (isError && !shared) {
     return (
       <PublicFrame>
-        <ErrorNotice error={error} title="Couldn't load this event" />
+        <ErrorNotice error={error} title="Couldn't load this event" onRetry={() => void refetch()} />
       </PublicFrame>
     );
   }
@@ -163,7 +163,7 @@ export function PublicEventPage({ token }: { token: string }) {
           </div>
           <div className="space-y-5 self-center">
             <dl className="divide-y divide-black/10 border-y border-black/10 text-sm text-slate-700">
-              <div className="flex gap-4 py-4"><CalendarDays className="mt-0.5 size-5 shrink-0" style={{ color: registrationPage.accentColor }} aria-hidden="true" /><div><dt className="text-xs font-bold uppercase tracking-wider text-slate-500">Date and time</dt><dd className="mt-1 font-semibold">{formatInZone(event.date, timeZone, "full")}</dd></div></div>
+              <div className="flex gap-4 py-4"><CalendarDays className="mt-0.5 size-5 shrink-0" style={{ color: registrationPage.accentColor }} aria-hidden="true" /><div><dt className="text-xs font-bold uppercase tracking-wider text-slate-500">Date and time</dt><dd className="mt-1 font-semibold">{formatInZone(event.date, timeZone, "full")} {timeZoneLabel(timeZone, new Date(event.date))}</dd></div></div>
               {event.location ? <div className="flex gap-4 py-4"><MapPin className="mt-0.5 size-5 shrink-0" style={{ color: registrationPage.accentColor }} aria-hidden="true" /><div><dt className="text-xs font-bold uppercase tracking-wider text-slate-500">Location</dt><dd className="mt-1 font-semibold">{event.location}</dd></div></div> : null}
               {event.capacity ? <div className="flex gap-4 py-4"><Users className="mt-0.5 size-5 shrink-0" style={{ color: registrationPage.accentColor }} aria-hidden="true" /><div><dt className="text-xs font-bold uppercase tracking-wider text-slate-500">Capacity</dt><dd className="mt-1 font-semibold">{event.capacity} guests</dd></div></div> : null}
             </dl>
@@ -332,11 +332,11 @@ export function PublicEventPage({ token }: { token: string }) {
 }
 
 export function PublicEventInfoPage({ token, pageId }: { token: string; pageId: string }) {
-  const { data: shared, isLoading, isError, error } = useEventByShareToken(token);
+  const { data: shared, isLoading, isError, error, refetch } = useEventByShareToken(token);
   const event = shared?.event ?? null;
   const invitationToken = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("invite");
   if (isLoading) return <PublicFrame><LoadingRows rows={4} /></PublicFrame>;
-  if (isError) return <PublicFrame><ErrorNotice error={error} title="Couldn't load this event" /></PublicFrame>;
+  if (isError && !shared) return <PublicFrame><ErrorNotice error={error} title="Couldn't load this event" onRetry={() => void refetch()} /></PublicFrame>;
   if (!event) return <EventNotFound />;
   const settings = normalizeRegistrationPage(event.registrationPage);
   const page = settings.infoPages.find((candidate) => candidate.id === decodeURIComponent(pageId));
@@ -355,7 +355,7 @@ export function PublicEventInfoPage({ token, pageId }: { token: string; pageId: 
 }
 
 export function PublicRegistrationPage({ token, segment }: { token: string; segment: string }) {
-  const { data: shared, isLoading } = useEventByShareToken(token);
+  const { data: shared, isLoading, isError, error: loadError, refetch } = useEventByShareToken(token);
   const register = usePublicRegistration();
   const invitationToken = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("invite");
   const recoveryKey = `beebizy:rsvp:${token}:${segment}:${invitationToken ?? "public"}`;
@@ -381,6 +381,9 @@ export function PublicRegistrationPage({ token, segment }: { token: string; segm
   try { decodedSegment = decodeURIComponent(segment); } catch { /* Match the supplied label if it contains a literal percent sign. */ }
   const selectedSegment = settings.registrationTypes.find(item => item.toLowerCase() === decodedSegment.toLowerCase());
   if (isLoading) return <PublicFrame><LoadingRows rows={4} /></PublicFrame>;
+  if (isError && !shared) return <PublicFrame>
+    <ErrorNotice error={loadError} title="Registration is temporarily unavailable" onRetry={() => void refetch()} />
+  </PublicFrame>;
   if (!shared?.event || !selectedSegment) return <EventNotFound />;
   const confirmation = rsvpConfirmationCopy(settings, shared.event.title, selectedSegment);
   if (result) return <PublicFrame event={shared.event} shared={shared}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check aria-hidden="true" className="size-5" /></span><h1 className="mt-3 break-words text-lg font-semibold text-foreground">{confirmation.title}</h1><p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground"><LinkedText text={confirmation.message} /></p>{result.additionalGuests?.length ? <p role="status" className="mt-3 text-sm font-medium">{result.additionalGuests.length + 1} people confirmed: {[`${firstName.trim()} ${lastName.trim()}`, ...result.additionalGuests.map(guest => guest.name)].join(", ")}.</p> : null}<p className="mt-3 text-sm text-muted-foreground">{result.confirmationEmailStatus === "sent" ? `A confirmation email was sent to ${email.trim()}.` : `Your place is confirmed, but we could not send the confirmation email to ${email.trim()}. Please save this event link.`}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{result.agendaPath?<Button asChild><Link href={result.agendaPath}>Choose my conference sessions</Link></Button>:null}{settings.paymentUrl ? <Button asChild size="sm"><a href={settings.paymentUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1.5 size-4" />Continue to payment</a></Button> : null}<Button asChild variant="outline" size="sm"><Link href={`/e/${token}`}>Back to the event</Link></Button></div></Panel></PublicFrame>;
@@ -411,7 +414,7 @@ export function PublicRegistrationPage({ token, segment }: { token: string; segm
   </div></PublicFrame>;
 }
 export function PublicVolunteerSignupPage({ token }: { token: string }) {
-  const { data: shared, isLoading } = useEventByShareToken(token);
+  const { data: shared, isLoading, isError, error: loadError, refetch } = useEventByShareToken(token);
   const signup = usePublicVolunteerSignup();
   const [needId, setNeedId] = useState("");
   const [name, setName] = useState("");
@@ -423,6 +426,9 @@ export function PublicVolunteerSignupPage({ token }: { token: string }) {
   const openings = schedule.filter((need) => need.signupOpen && need.openCount > 0);
   const selected = openings.find((need) => need.id === needId);
   if (isLoading) return <PublicFrame><LoadingRows rows={4} /></PublicFrame>;
+  if (isError && !shared) return <PublicFrame>
+    <ErrorNotice error={loadError} title="Registration is temporarily unavailable" onRetry={() => void refetch()} />
+  </PublicFrame>;
   if (!shared?.event || !normalizeRegistrationPage(shared.event.registrationPage).showVolunteerSignup) return <EventNotFound />;
   if (done && selected) return <PublicFrame event={shared.event} shared={shared}><Panel className="p-8 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-success-tint text-success-text"><Check className="size-5" /></span><h1 className="mt-3 text-lg font-semibold text-foreground">Your shift is confirmed</h1><p className="mt-1 text-sm text-muted-foreground">{selected.role}, {multiDay ? `Day ${selected.dayNumber}, ` : ""}{selected.startTime}–{selected.endTime}. The organizer can now see you in the staffing plan.</p><Button asChild variant="outline" size="sm" className="mt-4"><Link href={`/e/${token}`}>Back to the event</Link></Button></Panel></PublicFrame>;
   return (
@@ -474,7 +480,7 @@ export function PublicVolunteerSignupPage({ token }: { token: string }) {
 }
 
 export function PublicTicketsPage({ token }: { token: string }) {
-  const { data: shared, isLoading } = useEventByShareToken(token);
+  const { data: shared, isLoading, isError, error: loadError, refetch } = useEventByShareToken(token);
   const event = shared?.event ?? null;
   const tickets = shared?.tickets;
   const purchase = usePurchaseTickets();
@@ -532,6 +538,9 @@ export function PublicTicketsPage({ token }: { token: string }) {
       </PublicFrame>
     );
   }
+  if (isError && !shared) return <PublicFrame>
+    <ErrorNotice error={loadError} title="Registration is temporarily unavailable" onRetry={() => void refetch()} />
+  </PublicFrame>;
   if (!event) return <EventNotFound />;
 
   if (done || checkoutOrder?.registrationConfirmed) {

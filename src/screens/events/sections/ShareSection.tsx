@@ -30,7 +30,7 @@ import { useEventLaunchProgress } from "../useEventLaunchProgress";
 import TicketInvitationBuilder from "./TicketInvitationBuilder";
 import GuidedTicketPricing from "./GuidedTicketPricing";
 import EventQrCard from "./EventQrCard";
-import { formatInZone, localTimeZone } from "@/lib/datetime";
+import { formatInZone, localTimeZone, timeZoneLabel } from "@/lib/datetime";
 import { LinkedText } from "@/components/LinkedText";
 import { RegistrationExtrasEditor } from "./RegistrationExtrasEditor";
 import InvitationSponsorsEditor from "./InvitationSponsorsEditor";
@@ -138,7 +138,7 @@ function CopyRow({ label, url, hint }: { label: string; url: string; hint: strin
 function RegistrationPreview({ event, settings, sponsors, hasTickets, timeZone }: { event: Event; settings: RegistrationPageSettings; sponsors: Sponsorship[]; hasTickets: boolean; timeZone: string }) {
   const template = registrationPageTemplate(settings.template);
   const style = { backgroundColor: template.background } as CSSProperties;
-  const dateLabel = formatInZone(event.date, timeZone, "dayMonthYearTime");
+  const dateLabel = `${formatInZone(event.date, timeZone, "dayMonthYearTime")} ${timeZoneLabel(timeZone, new Date(event.date))}`;
   const ctaLabel = hasTickets || Boolean(settings.paymentUrl) ? "View registration" : "RSVP";
   const bottomImage = footerBannerImage(settings);
 
@@ -238,7 +238,7 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
       if (question.type === "select" && !question.options.some(option => option.trim())) throw new Error(`Add at least one choice for ${label}.`);
     }
   };
-  const save = (returnAfterSave = false) => {
+  const save = (returnAfterSave = false, goToDashboard = false) => {
     try { validateQuestions(); } catch (error) { toast({ title: "Check your RSVP questions", description: error instanceof Error ? error.message : "Complete your questions first." }); return; }
     const registrationPage = normalizeRegistrationPage({ ...draft, paymentUrl: null, registrationTypes: guestTypesInput.split(",") });
     setDraft(registrationPage);
@@ -249,7 +249,8 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
         onSuccess: () => {
           recovery.markPublished(registrationPage);
           if (!setup || !returnAfterSave) toast({ title: "Registration site saved", description: event.shareToken ? "The public page now uses this design." : "Your page is private until you publish it." });
-          if (returnAfterSave && setup?.next) navigate(setup.next);
+          if (goToDashboard) navigate("/app");
+          else if (returnAfterSave && setup?.next) navigate(setup.next);
           else if (returnAfterSave) returnToLaunchGuide();
         },
         onError: (error) => toast({ title: "Couldn't save the registration site", description: error.message }),
@@ -351,7 +352,10 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
         <Label className="grid gap-2">Guest types, separated by commas
           <Input value={guestTypesInput} placeholder="General, VIP, Speaker" onChange={e => setGuestTypesInput(e.target.value)} />
         </Label>
-        <Button className="justify-self-start" disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
+          <Button variant="outline" disabled={update.isPending} onClick={() => save(true,true)}>Save and return to dashboard</Button>
+        </div>
       </div>
     </Panel>
   );
@@ -563,6 +567,7 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
             <div className="flex flex-wrap gap-2 border-t border-hairline pt-4">
               <Button onClick={() => save(true)} disabled={update.isPending}><Save className="mr-1.5 size-4" /> {update.isPending ? "Saving..." : "Save invitation and continue"}</Button>
               {eventUrl ? <Button asChild variant="outline"><a href={eventUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1.5 size-4" />Open live page</a></Button> : null}
+              {setup && <Button variant="outline" disabled={update.isPending} onClick={() => save(true,true)}>Save and return to dashboard</Button>}
               {event.shareToken ? <Button asChild variant="outline"><Link href={`/e/${event.shareToken}`}>Preview guest page</Link></Button> : null}
             </div>
           </div>

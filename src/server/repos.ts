@@ -317,7 +317,11 @@ export const events = {
   async list(ctx: RequestContext, filter: { experience?: string; status?: string; category?: string; locationId?: string; search?: string } = {}): Promise<Event[]> {
     const conditions = [eq(s.events.workspaceId, ctx.workspaceId)];
     if (ctx.eventScopeId) conditions.push(eq(s.events.id, ctx.eventScopeId));
-    if (filter.status) conditions.push(eq(s.events.status, filter.status as "draft"));
+    if (filter.status === "published") {
+      conditions.push(or(eq(s.events.status, "published"), and(eq(s.events.status, "draft"), isNotNull(s.events.shareToken)))!);
+    } else if (filter.status === "draft") {
+      conditions.push(eq(s.events.status, "draft"), isNull(s.events.shareToken));
+    } else if (filter.status) conditions.push(eq(s.events.status, filter.status as Event["status"]));
     if (filter.category) conditions.push(eq(s.events.category, filter.category));
     if (filter.locationId) conditions.push(eq(s.events.locationId, filter.locationId));
     if (filter.search) {
@@ -547,6 +551,10 @@ export const events = {
     if ("registrationPage" in patch) {
       patch.registrationPage = sql`coalesce(${s.events.registrationPage}, '{}'::jsonb) || ${JSON.stringify(patch.registrationPage)}::jsonb`;
     }
+    if (patch.status === "draft") {
+      patch.status = sql`case when ${s.events.shareToken} is null then 'draft'::event_status else 'published'::event_status end`;
+      if (before.shareToken) after.status = "published";
+    }
     const eventUpdate = db
       .update(s.events)
       .set({ ...patch, updatedAt })
@@ -663,18 +671,16 @@ export const events = {
   },
 
   async share(ctx: RequestContext, id: string): Promise<{ shareToken: string }> {
-    const [existing] = await db
-      .select({ shareToken: s.events.shareToken })
-      .from(s.events)
-      .where(and(eq(s.events.id, id), eq(s.events.workspaceId, ctx.workspaceId)))
-      .limit(1);
-    if (!existing) throw new HttpError(404, "That event no longer exists.");
-    if (existing.shareToken) return { shareToken: existing.shareToken };
-
-    // Unguessable, unlike the sequential ids: the token is the only credential a guest has.
-    const shareToken = crypto.randomUUID().replaceAll("-", "");
-    await db.update(s.events).set({ shareToken, updatedAt: new Date() }).where(eq(s.events.id, id));
-    return { shareToken };
+    requireEventAccess(ctx, id);
+    // A retry or concurrent publish must keep every previously issued guest URL valid.
+    const [published] = await db.update(s.events).set({
+      shareToken: sql`coalesce(${s.events.shareToken}, ${crypto.randomUUID().replaceAll("-", "")})`,
+      status: sql`case when ${s.events.status} = 'draft' then 'published'::event_status else ${s.events.status} end`,
+      updatedAt: new Date(),
+    }).where(and(eq(s.events.id, id), eq(s.events.workspaceId, ctx.workspaceId)))
+      .returning({ shareToken: s.events.shareToken });
+    if (!published?.shareToken) throw new HttpError(404, "That event no longer exists.");
+    return { shareToken: published.shareToken };
   },
 
   async createFromTemplate(ctx: RequestContext, templateId: string, body: Body): Promise<Event> {
@@ -952,6 +958,7 @@ export async function eventByShareToken(
   const [row] = await db
     .select({
       event: s.events,
+      attendeeCount: sql<number>`(select coalesce(sum(r.quantity), 0) from registrations r where r.event_id = events.id and r.status <> 'cancelled')`,
       location: s.locations,
       workspaceTimeZone: s.workspaces.timeZone,
       conferenceLogo: sql<string | null>`(select c.published_document->>'logoUrl' from conference_content c where c.event_id=events.id and c.published_revision is not null)`,
@@ -966,11 +973,10 @@ export async function eventByShareToken(
     .where(eq(s.events.shareToken, token))
     .limit(1);
   if (!row) return null;
-  const counts = await registrationCounts([row.event.id]);
   return {
     event: map.toEvent(row.event, {
       location: row.location,
-      registrationCount: counts.get(row.event.id) ?? 0,
+      registrationCount: Number(row.attendeeCount),
     }),
     conferencePublished: row.conferencePublished,
     conferenceLogo: row.conferencePublished ? row.conferenceLogo ?? undefined : undefined,
@@ -1075,75 +1081,85 @@ export async function publicRegistration(token: string, body: Body): Promise<Pub
   }
   const [row] = await db.select().from(s.registrations).where(eq(s.registrations.id, party[0]!.registrationId)).limit(1);
   const registration = map.toRegistration(row!, event.title);
-  if (draft.invitationToken) {
-    await db.update(s.ticketInvitations).set({
-      status: "registered",
-      registeredAt: new Date(),
-      updatedAt: new Date(),
-    }).where(and(
-      eq(s.ticketInvitations.publicToken, draft.invitationToken),
-      eq(s.ticketInvitations.eventId, event.id),
-      eq(s.ticketInvitations.recipientEmail, draft.email),
-    ));
-  }
-  let bidderAccessUrl: string | null = null;
-  let bidderPaddle: number | null = null;
-  if (event.auctionPublicToken) {
-    const [existingBidder] = await db.select({ paddleNumber: s.auctionBidders.paddleNumber, publicToken: s.auctionBidders.publicToken }).from(s.auctionBidders).where(and(
-      eq(s.auctionBidders.eventId, event.id), eq(s.auctionBidders.email, draft.email),
-    )).limit(1);
-    const bidder = existingBidder ?? await allocateAuctionBidder({
-      workspaceId: event.workspaceId,
-      eventId: event.id,
-      name: draft.name,
-      email: draft.email,
-      phone: null,
-      householdId: null,
-      attendeeId: registration.guestId,
-      paymentMethodId: null,
-      stripeCustomerId: null,
-      autoChargeOptIn: false,
-      checkedInAt: null,
-      participantType: "gala",
-      publicToken: crypto.randomUUID(),
-      updateExisting: false,
+  const confirmed: PublicRegistrationResult = {
+    ...registration,
+    confirmationEmailStatus: "failed",
+    ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}),
+  };
+  try {
+    if (draft.invitationToken) {
+      await db.update(s.ticketInvitations).set({
+        status: "registered",
+        registeredAt: new Date(),
+        updatedAt: new Date(),
+      }).where(and(
+        eq(s.ticketInvitations.publicToken, draft.invitationToken),
+        eq(s.ticketInvitations.eventId, event.id),
+        eq(s.ticketInvitations.recipientEmail, draft.email),
+      ));
+    }
+    let bidderAccessUrl: string | null = null;
+    let bidderPaddle: number | null = null;
+    if (event.auctionPublicToken) {
+      const [existingBidder] = await db.select({ paddleNumber: s.auctionBidders.paddleNumber, publicToken: s.auctionBidders.publicToken }).from(s.auctionBidders).where(and(
+        eq(s.auctionBidders.eventId, event.id), eq(s.auctionBidders.email, draft.email),
+      )).limit(1);
+      const bidder = existingBidder ?? await allocateAuctionBidder({
+        workspaceId: event.workspaceId,
+        eventId: event.id,
+        name: draft.name,
+        email: draft.email,
+        phone: null,
+        householdId: null,
+        attendeeId: registration.guestId,
+        paymentMethodId: null,
+        stripeCustomerId: null,
+        autoChargeOptIn: false,
+        checkedInAt: null,
+        participantType: "gala",
+        publicToken: crypto.randomUUID(),
+        updateExisting: false,
+      });
+      bidderPaddle = bidder.paddleNumber;
+      bidderAccessUrl = `${appOrigin()}/auction/${encodeURIComponent(event.auctionPublicToken)}?bidder=${encodeURIComponent(bidder.publicToken)}`;
+    }
+    const shared = await eventByShareToken(token);
+    const publicEvent = shared?.event;
+    const location = publicEvent?.locationRecord
+      ? [
+          publicEvent.locationRecord.name,
+          publicEvent.locationRecord.address,
+          publicEvent.locationRecord.city,
+          publicEvent.locationRecord.state,
+        ].filter(Boolean).join(", ")
+      : publicEvent?.location ?? null;
+    let agendaPath: string | undefined;
+    const [conference]=await db.select({published:s.conferenceContent.publishedRevision}).from(s.conferenceContent).where(eq(s.conferenceContent.eventId,event.id)).limit(1);
+    if(conference?.published) {
+      try { const {createAgendaAccess}=await import("./agendaStore.ts");const grant=await createAgendaAccess(registration.id);agendaPath=`/agenda/${grant.id}#access=${grant.access}`; }
+      catch { console.warn("REGISTRATION_AGENDA_LINK_DEFERRED",registration.id); }
+    }
+    const email = await notifyRegistrationConfirmation({
+      registrationId: registration.id,
+      to: draft.email,
+      guestName: draft.name,
+      additionalGuestNames: people.slice(1).map(person => person.name),
+      eventTitle: event.title,
+      segment: draft.segment,
+      startsAt: event.startsAt.toISOString(),
+      endsAt: event.endsAt?.toISOString() ?? null,
+      timeZone: shared?.timeZone ?? "UTC",
+      location,
+      eventUrl: `${appOrigin()}/e/${encodeURIComponent(token)}`,
+      auctionAccessUrl: bidderAccessUrl,
+      paddleNumber: bidderPaddle,
+      agendaUrl: agendaPath?`${appOrigin()}${agendaPath}`:null,
     });
-    bidderPaddle = bidder.paddleNumber;
-    bidderAccessUrl = `${appOrigin()}/auction/${encodeURIComponent(event.auctionPublicToken)}?bidder=${encodeURIComponent(bidder.publicToken)}`;
+    return { ...confirmed, ...(agendaPath ? {agendaPath} : {}), confirmationEmailStatus: email.status };
+  } catch {
+    console.warn("PUBLIC_RSVP_FOLLOWUP_FAILED", registration.id);
+    return confirmed;
   }
-  const shared = await eventByShareToken(token);
-  const publicEvent = shared?.event;
-  const location = publicEvent?.locationRecord
-    ? [
-        publicEvent.locationRecord.name,
-        publicEvent.locationRecord.address,
-        publicEvent.locationRecord.city,
-        publicEvent.locationRecord.state,
-      ].filter(Boolean).join(", ")
-    : publicEvent?.location ?? null;
-  let agendaPath: string | undefined;
-  const [conference]=await db.select({published:s.conferenceContent.publishedRevision}).from(s.conferenceContent).where(eq(s.conferenceContent.eventId,event.id)).limit(1);
-  if(conference?.published) {
-    try { const {createAgendaAccess}=await import("./agendaStore.ts");const grant=await createAgendaAccess(registration.id);agendaPath=`/agenda/${grant.id}#access=${grant.access}`; }
-    catch { console.warn("REGISTRATION_AGENDA_LINK_DEFERRED",registration.id); }
-  }
-  const email = await notifyRegistrationConfirmation({
-    registrationId: registration.id,
-    to: draft.email,
-    guestName: draft.name,
-    additionalGuestNames: people.slice(1).map(person => person.name),
-    eventTitle: event.title,
-    segment: draft.segment,
-    startsAt: event.startsAt.toISOString(),
-    endsAt: event.endsAt?.toISOString() ?? null,
-    timeZone: shared?.timeZone ?? "UTC",
-    location,
-    eventUrl: `${appOrigin()}/e/${encodeURIComponent(token)}`,
-    auctionAccessUrl: bidderAccessUrl,
-    paddleNumber: bidderPaddle,
-    agendaUrl: agendaPath?`${appOrigin()}${agendaPath}`:null,
-  });
-  return { ...registration, ...(agendaPath?{agendaPath}:{}), confirmationEmailStatus: email.status, ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}) };
 }
 
 /** Claims an available volunteer opening without exposing the workspace or its roster. */
