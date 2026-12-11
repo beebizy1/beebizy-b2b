@@ -66,7 +66,7 @@ export default function OutstandingTasks({ events }: { events: Event[] }) {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-sm">
                   <TaskDeadline dueDate={task.dueDate} />
                   <Button type="button" variant="outline" className="min-h-11 shrink-0"
-                    aria-label={`Mark done: ${task.title}`} disabled={update.isPending}
+                    data-studio-action="complete_task" aria-label={`Mark done: ${task.title}`} disabled={update.isPending}
                     onClick={() => setDone(task, true)}>
                     <Check aria-hidden="true" />Mark done
                   </Button>

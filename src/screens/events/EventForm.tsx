@@ -501,7 +501,7 @@ export default function EventForm({ id }: { id?: string }) {
             <Button asChild variant="outline" type="button">
               <Link href={returnTarget.href}>Cancel</Link>
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" data-studio-action={isEdit ? "save_event" : "create_event"} disabled={saving}>
               <Save className="mr-1.5 size-4" />
               {confirming ? "Confirm venue and date" : isEdit ? "Save changes" : "Create event"}
             </Button>

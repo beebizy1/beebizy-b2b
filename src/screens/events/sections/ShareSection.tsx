@@ -385,7 +385,7 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
         </Label>
         {agendaEditor}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
+          <Button data-studio-action="save_registration" disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
           <Button variant="outline" disabled={update.isPending} onClick={() => save(true,true)}>Save and return to dashboard</Button>
         </div>
       </div>
@@ -395,7 +395,7 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
     <Panel className="space-y-4 p-5">
       <h2 className="font-semibold">Publish your registration page</h2>
       <p>Publishing creates the guest link. You’ll review recipients before sending any invitations.</p>
-      <Button disabled={share.isPending || update.isPending} onClick={() => void publish()}>Publish registration page</Button>
+      <Button data-studio-action="publish_registration" disabled={share.isPending || update.isPending} onClick={() => void publish()}>Publish registration page</Button>
     </Panel>
   );
 
@@ -618,7 +618,7 @@ export default function ShareSection({ event, setup }: { event: Event; setup?: {
           <Panel>
             <PanelHeader title="Publish registration site" description="Nothing about this event is public until you turn sharing on" />
             <EmptyState icon={Globe} title="Your design is private" description="Publish when it is ready. Beebizy will create one guest link for event details and registration." action={
-              <Button disabled={share.isPending || update.isPending} onClick={() => void publish()}>
+              <Button data-studio-action="publish_registration" disabled={share.isPending || update.isPending} onClick={() => void publish()}>
                 <Globe className="mr-1.5 size-4" /> {share.isPending || update.isPending ? "Publishing..." : "Publish registration site"}
               </Button>
             } />

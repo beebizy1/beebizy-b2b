@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/data/hooks";
 import { useDataMode, type DataMode } from "@/data/provider";
 import type { Identity } from "@/data/adapter";
+import StudioAnalytics from "../StudioAnalytics";
 import { useSession } from "@/app/session";
 import { identityErrorRequiresAccessDenied } from "@/app/identityError";
 import { AccountExperienceProvider } from "@/app/AccountExperienceProvider";
@@ -342,6 +343,7 @@ function AppShellFrame({
         <div className="min-w-0 flex-1 p-4 pb-24 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28">
           <div className={cn("content-enter mx-auto w-full max-w-[1720px]", focusedEventWorkspace && "max-w-none")}>{children}</div>
         </div>
+        {identity && <StudioAnalytics key={identity.userId} account={identity.userId} demo={mode === "demo"}/>}
       </main>
 
       {!identity?.eventScope ? (
