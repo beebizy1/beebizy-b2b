@@ -9,7 +9,7 @@ export default function ConferenceWelcome({ data, onStart, onSetup, onResume }: 
   const reduced = useReducedMotion();
   const date = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: data.event.timeZone }).format(new Date(value));
   return <div className="conference-app conf-welcome">
-    <header className="conf-welcome-header"><img src="/beebizy-logo.png" alt="Beebizy"/><span>CONFERENCE DESIGN PREVIEW</span><button onClick={onSetup}>Organizer setup <ArrowRight size={14}/></button></header>
+    <header className="conf-welcome-header"><img src="/beebizy-logo.png?v=20261212" alt="Beebizy"/><span>CONFERENCE DESIGN PREVIEW</span><button onClick={onSetup}>Organizer setup <ArrowRight size={14}/></button></header>
     <main className="conf-welcome-main">
       <motion.div initial={reduced ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4, ease: [.22, 1, .36, 1] }}>
         <p className="conf-eyebrow">WELCOME TO {data.event.title.toUpperCase()}</p>

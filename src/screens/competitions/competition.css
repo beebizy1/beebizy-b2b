@@ -65,7 +65,7 @@
   border-bottom: 1px solid var(--comp-line);
 }
 .comp-beebizy-mark {
-  width: 100px;
+  width: 42px;
   height: 42px;
   object-fit: contain;
 }
@@ -902,7 +902,7 @@
     min-height: 74px;
   }
   .comp-beebizy-mark {
-    width: 76px;
+    width: 36px;
     height: 36px;
   }
   .comp-school-mark {

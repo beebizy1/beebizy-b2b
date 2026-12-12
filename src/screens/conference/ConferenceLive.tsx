@@ -30,9 +30,9 @@ export default function ConferenceLive({token,id}:{token?:string;id?:string}) {
     save:(draft:Parameters<typeof repo.conference.saveRatingDraft>[3])=>repo.conference.saveRatingDraft(id,access,rating.id,draft),
     submit:(revision:number)=>repo.conference.submitRating(id,access,rating.id,revision),
   }:null,[id,access,rating,repo]);
-  if(id&&!access)return <div className="conference-app"><main className="conf-access-state"><img src="/beebizy-logo.png" alt="Beebizy"/><h1>Open your private invitation.</h1><p>The link in your email brings you straight to your own agenda. If you need another link, open the event’s Full agenda and choose My agenda.</p></main></div>;
+  if(id&&!access)return <div className="conference-app"><main className="conf-access-state"><img src="/beebizy-logo.png?v=20261212" alt="Beebizy"/><h1>Open your private invitation.</h1><p>The link in your email brings you straight to your own agenda. If you need another link, open the event’s Full agenda and choose My agenda.</p></main></div>;
   if(query.isPending)return <div className="conference-app"><main className="conf-access-state" role="status">Opening your conference…</main></div>;
-  if(query.isError||!data)return <div className="conference-app"><main className="conf-access-state"><img src="/beebizy-logo.png" alt="Beebizy"/><h1>This link needs another look.</h1><p>{query.error instanceof Error?query.error.message:'This conference is not available.'}</p><button className="conf-ink-button" onClick={()=>void query.refetch()}>Try again</button></main></div>;
+  if(query.isError||!data)return <div className="conference-app"><main className="conf-access-state"><img src="/beebizy-logo.png?v=20261212" alt="Beebizy"/><h1>This link needs another look.</h1><p>{query.error instanceof Error?query.error.message:'This conference is not available.'}</p><button className="conf-ink-button" onClick={()=>void query.refetch()}>Try again</button></main></div>;
   const portal=isAttendee(data)?data:null;
   if(!portal)return <VisitorConferenceAgenda key={data.event.id} data={data} token={token}/>;
   const update=(next:AttendeePortal)=>{cache.setQueryData(key,next);};

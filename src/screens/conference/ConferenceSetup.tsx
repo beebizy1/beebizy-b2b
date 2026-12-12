@@ -80,7 +80,7 @@ export default function ConferenceSetup({ draft, onChange, onExit, onPreview, pr
   }
   const activeSession = draft.editing;
   return <div className="conference-app conf-setup">
-    <header className="conf-setup-top"><button className="conf-text-button" onClick={onExit}><ArrowLeft size={15}/>{exitLabel??(live?'All conferences':'Back to welcome')}</button><img src="/beebizy-logo.png" alt="Beebizy"/><span>{storageError ? "NOT SAVED" : saving?'SAVING…':live?'PRIVATE ORGANIZER DRAFT':'DRAFT SAVED ON THIS DEVICE'}</span></header>
+    <header className="conf-setup-top"><button className="conf-text-button" onClick={onExit}><ArrowLeft size={15}/>{exitLabel??(live?'All conferences':'Back to welcome')}</button><img src="/beebizy-logo.png?v=20261212" alt="Beebizy"/><span>{storageError ? "NOT SAVED" : saving?'SAVING…':live?'PRIVATE ORGANIZER DRAFT':'DRAFT SAVED ON THIS DEVICE'}</span></header>
     <div className="conf-setup-layout">
       <aside className="conf-setup-rail"><p className="conf-eyebrow">YOUR EVENT, STEP BY STEP</p><nav aria-label="Conference setup"><ol ref={stepList}>{steps.map((step, index) => <li key={step}><button aria-current={index === draft.step ? "step" : undefined} disabled={saving||index > draft.step} onClick={() => changeStep(index)}><span>{index < draft.step ? <Check size={13}/> : `0${index + 1}`}</span>{step}</button></li>)}</ol></nav><p>Take it one step at a time.<br/>Your draft stays here when you leave.</p><span className="conf-setup-preview-label">{live?<>Organization admin<br/>Only published changes reach attendees.</>:<>Design preview<br/>No live event or invitation is created.</>}</span></aside>
       <main className="conf-setup-main"><fieldset disabled={saving||busy} className="conf-editor-fields">
