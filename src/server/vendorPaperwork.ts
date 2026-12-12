@@ -1,3 +1,4 @@
+import { canManageClientPricing } from "./vendorPricing.ts";
 import { and, eq, lt } from "drizzle-orm";
 import type {
   PublicVendorPaperwork,
@@ -89,7 +90,7 @@ export async function saveVendorPaperworkDraft(
       lt(s.eventVendors.paperworkRevision, clientRevision),
     ));
   const latest = await bookingRow(ctx, eventId, bookingId);
-  return map.toEventVendor(latest.booking, latest.vendor);
+  return map.toEventVendor(latest.booking, latest.vendor, canManageClientPricing(ctx));
 }
 
 export async function saveVendorContractFile(
@@ -110,7 +111,7 @@ export async function saveVendorContractFile(
     fileName: file.name,
   });
   const latest = await bookingRow(ctx, eventId, bookingId);
-  return map.toEventVendor(latest.booking, latest.vendor);
+  return map.toEventVendor(latest.booking, latest.vendor, canManageClientPricing(ctx));
 }
 
 export async function sendVendorPaperworkRequest(ctx: RequestContext, eventId: string, bookingId: string) {
@@ -154,7 +155,7 @@ export async function sendVendorPaperworkRequest(ctx: RequestContext, eventId: s
     reason: deliveryError,
   });
   const latest = await bookingRow(ctx, eventId, bookingId);
-  return map.toEventVendor(latest.booking, latest.vendor);
+  return map.toEventVendor(latest.booking, latest.vendor, canManageClientPricing(ctx));
 }
 
 export async function reviewVendorPaperwork(
@@ -189,7 +190,7 @@ export async function reviewVendorPaperwork(
     ...review,
   });
   const latest = await bookingRow(ctx, eventId, bookingId);
-  return map.toEventVendor(latest.booking, latest.vendor);
+  return map.toEventVendor(latest.booking, latest.vendor, canManageClientPricing(ctx));
 }
 
 export async function publicVendorPaperwork(token: string): Promise<PublicVendorPaperwork | null> {

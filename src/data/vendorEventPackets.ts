@@ -35,7 +35,7 @@ export function defaultVendorPacketSubject(eventTitle: string): string {
 }
 
 export function defaultVendorPacketMessage(eventTitle: string): string {
-  return `Please review the latest details for ${eventTitle}. The attached documents contain the current run of show and floorplan. Reply to this email with any questions or changes.`;
+  return `Please review the latest details for ${eventTitle}. Reply to this email with any questions or changes.`;
 }
 
 export function isVendorPacketEmail(value: string | null | undefined): boolean {

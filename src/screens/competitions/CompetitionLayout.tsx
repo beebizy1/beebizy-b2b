@@ -44,7 +44,7 @@ export function CompetitionFrame({
       <header className="comp-masthead">
         <a href="/" aria-label="Beebizy home">
           <img
-            src="/beebizy-logo.png"
+            src="/beebizy-logo.png?v=20261212"
             alt="Beebizy"
             className="comp-beebizy-mark"
           />

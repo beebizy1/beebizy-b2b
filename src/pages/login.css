@@ -1,0 +1,8 @@
+.beebizy-sign-in :is(.cl-card, .cl-socialButtonsBlockButton, .cl-formFieldInput, .cl-formButtonPrimary) {
+  border: 1px solid #77818e;
+}
+
+.beebizy-sign-in :is(.cl-socialButtonsBlockButton, .cl-formFieldInput, .cl-formButtonPrimary):focus-visible {
+  outline: 3px solid #355c88;
+  outline-offset: 2px;
+}

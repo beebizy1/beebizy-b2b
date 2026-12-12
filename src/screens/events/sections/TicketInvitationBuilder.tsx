@@ -12,7 +12,7 @@ import { eventInvitationRecipients, parseTicketInvitationRecipients, ticketInvit
 import type { TicketInvitationRecipientDraft } from "@/data/ticketInvitations";
 import type { Event } from "@/data/entities";
 import { toast } from "@/hooks/use-toast";
-import { formatInZone, localTimeZone } from "@/lib/datetime";
+import { formatInZone, localTimeZone, timeZoneLabel } from "@/lib/datetime";
 
 const STEPS = [
   ["1", "Design invite"],
@@ -37,7 +37,7 @@ function InvitationPreview({ design, event, headline, message, timeZone }: { des
       <p className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: design.accentColor }}>You&apos;re invited</p>
       <h3 className="text-xl font-bold text-foreground">{headline}</h3>
       <p className="whitespace-pre-line text-sm leading-6 text-muted-foreground">{message}</p>
-      <dl className="space-y-1 rounded-lg bg-surface-sunken p-3 text-xs text-muted-foreground"><div><dt className="inline font-semibold text-foreground">When: </dt><dd className="inline">{formatInZone(event.date, timeZone, "dayMonthYearTime")}</dd></div>{event.location ? <div><dt className="inline font-semibold text-foreground">Where: </dt><dd className="inline">{event.location}</dd></div> : null}</dl>
+      <dl className="space-y-1 rounded-lg bg-surface-sunken p-3 text-xs text-muted-foreground"><div><dt className="inline font-semibold text-foreground">When: </dt><dd className="inline">{formatInZone(event.date, timeZone, "dayMonthYearTime")} {timeZoneLabel(timeZone, new Date(event.date))}</dd></div>{event.location ? <div><dt className="inline font-semibold text-foreground">Where: </dt><dd className="inline">{event.location}</dd></div> : null}</dl>
       {design.agendaIntroduction ? <div className="border-t border-hairline pt-3"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-muted-foreground">Agenda</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{design.agendaIntroduction}</p></div> : null}
       <span className="inline-flex rounded-md px-3 py-2 text-xs font-bold text-primary-foreground" style={{ backgroundColor: design.accentColor }}>View invitation &amp; RSVP</span>
     </div>
@@ -104,7 +104,7 @@ export default function TicketInvitationBuilder({ event, guided = false, onDone,
   const useEventGuestList = () => {
     setGuestRows(eventInvitees.map((guest) => `${guest.name}, ${guest.email}`).join("\n"));
     setPrefilledEventList(true);
-    toast({ title: `${eventInvitees.length} guests loaded from Step 2` });
+    toast({ title: `${eventInvitees.length} guests loaded from your invite list` });
   };
 
   useEffect(() => {

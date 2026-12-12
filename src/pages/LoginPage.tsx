@@ -13,13 +13,14 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { isClerkConfigured } from "@/lib/clerk";
 import { clerkAppearance } from "@/app/clerkAppearance";
+import "./login.css";
 import { authReturnTo } from "@/lib/authRedirect";
 
 export default function LoginPage() {
   const returnTo = authReturnTo(window.location.search);
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-background px-6 py-12">
+    <div className="beebizy-sign-in grid min-h-dvh place-items-center bg-background px-6 py-12">
       <div className="flex w-full max-w-md flex-col items-center gap-8">
         <Link href="/login" aria-label="Beebizy sign in">
           <BrandLogo size="lg" />

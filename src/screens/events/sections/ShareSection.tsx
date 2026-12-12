@@ -24,13 +24,15 @@ import {
 } from "@/data/registrationPage";
 import type { Event, Sponsorship } from "@/data/entities";
 import { EVENT_LAUNCH_STEP_IDS, eventLaunchPath, eventLaunchStepHref, type EventLaunchStepId } from "@/data/eventLaunchGuide";
+import GuestAgendaEditor from "./GuestAgendaEditor";
+import { eventDayOptions, formatEventDayLabel } from "@/data/eventDays";
 import EventLaunchGuide from "./EventLaunchGuide";
 import EventLaunchContextBar from "../EventLaunchContextBar";
 import { useEventLaunchProgress } from "../useEventLaunchProgress";
 import TicketInvitationBuilder from "./TicketInvitationBuilder";
 import GuidedTicketPricing from "./GuidedTicketPricing";
 import EventQrCard from "./EventQrCard";
-import { formatInZone, localTimeZone } from "@/lib/datetime";
+import { formatClockTime, formatInZone, localTimeZone, timeZoneLabel } from "@/lib/datetime";
 import { LinkedText } from "@/components/LinkedText";
 import { RegistrationExtrasEditor } from "./RegistrationExtrasEditor";
 import InvitationSponsorsEditor from "./InvitationSponsorsEditor";
@@ -44,7 +46,7 @@ const REGISTRATION_TYPE_PRESETS = [
 ] as const;
 
 const DESIGN_FIELDS: readonly (keyof RegistrationPageSettings)[] = [
-  "template", "accentColor", "headline", "aboutHeading", "aboutBody", "agendaIntroduction", "welcomeMessage",
+  "template", "accentColor", "headline", "aboutHeading", "aboutBody", "agendaIntroduction", "guestAgenda", "welcomeMessage",
   "heroImageUrl", "heroImageDisplay", "aboutImageUrl", "agendaImageUrl", "paymentUrl", "showAgenda", "showSpeakers", "showSponsors",
   "showVolunteerSignup", "speakers", "registrationTypes", "collectOrganization", "infoPages", "footerImageSource", "footerImageUrl", "questions", "maxAdditionalGuests",
   "rsvpConfirmationTitle", "rsvpConfirmationMessage",
@@ -138,7 +140,7 @@ function CopyRow({ label, url, hint }: { label: string; url: string; hint: strin
 function RegistrationPreview({ event, settings, sponsors, hasTickets, timeZone }: { event: Event; settings: RegistrationPageSettings; sponsors: Sponsorship[]; hasTickets: boolean; timeZone: string }) {
   const template = registrationPageTemplate(settings.template);
   const style = { backgroundColor: template.background } as CSSProperties;
-  const dateLabel = formatInZone(event.date, timeZone, "dayMonthYearTime");
+  const dateLabel = `${formatInZone(event.date, timeZone, "dayMonthYearTime")} ${timeZoneLabel(timeZone, new Date(event.date))}`;
   const ctaLabel = hasTickets || Boolean(settings.paymentUrl) ? "View registration" : "RSVP";
   const bottomImage = footerBannerImage(settings);
 
@@ -166,7 +168,24 @@ function RegistrationPreview({ event, settings, sponsors, hasTickets, timeZone }
           <p className={`mt-2 whitespace-pre-line text-sm leading-6 ${settings.aboutBody ? "text-slate-600" : "italic text-slate-400"}`}><LinkedText text={settings.aboutBody || "Add an About section so guests know what makes this event special."} /></p>
           {settings.aboutImageUrl ? <img src={settings.aboutImageUrl} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" /> : null}
         </section>
-        {settings.showAgenda ? <section className="border-t border-hairline pt-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Agenda</p><p className={`mt-2 whitespace-pre-line text-sm leading-6 ${settings.agendaIntroduction ? "text-slate-600" : "italic text-slate-400"}`}>{settings.agendaIntroduction || "Add an agenda introduction or timed Run of Show items."}</p>{settings.agendaImageUrl ? <img src={settings.agendaImageUrl} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" /> : null}</section> : null}
+        {settings.showAgenda && (settings.agendaIntroduction || settings.guestAgenda?.length) ? (
+          <section className="border-t border-hairline pt-5">
+            <h3 className="text-sm font-bold">Agenda</h3>
+            <p className="mt-2 whitespace-pre-line text-sm">{settings.agendaIntroduction}</p>
+            {eventDayOptions(event.date, event.endDate, timeZone).map(day => {
+              const items = settings.guestAgenda?.filter(item => item.dayNumber === day.dayNumber);
+              if (!items?.length) return null;
+              return <div key={day.dayNumber} className="mt-3 space-y-2 text-sm">
+                <strong>{formatEventDayLabel(day)}</strong>
+                {items.map(item => <div key={item.id} className="[overflow-wrap:anywhere]">
+                  {formatClockTime(item.startTime)} · {item.title}{item.duration && ` (${item.duration} min)`}
+                  {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+                </div>)}
+              </div>;
+            })}
+            {settings.agendaImageUrl && <img src={settings.agendaImageUrl} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" />}
+          </section>
+        ) : null}
         <section className="rounded-xl border border-hairline bg-background p-4"><p className="text-xs font-bold text-slate-900">Confirm your attendance</p><p className="mt-1 text-xs leading-5 text-slate-500">Guests choose their guest type, enter their name, and submit their RSVP.</p><span className="mt-3 inline-flex rounded-md px-3 py-2 text-xs font-bold text-white" style={{ backgroundColor: settings.accentColor }}>{ctaLabel}</span></section>
         {settings.showSpeakers ? <section className="border-t border-hairline pt-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Featured speakers</p>{settings.speakers.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-3">{settings.speakers.slice(0, 4).map((speaker) => <div key={speaker.id} className="rounded-xl bg-surface-sunken p-3">{speaker.photoUrl ? <img src={speaker.photoUrl} alt={speaker.name} className="aspect-square w-full rounded-lg object-cover" /> : <span className="grid aspect-square w-full place-items-center rounded-lg bg-surface-sunken text-lg font-bold text-slate-500">{speaker.name.slice(0, 1)}</span>}<p className="mt-2 text-xs font-bold text-slate-800">{speaker.name}</p><p className="text-[10px] text-slate-500">{speaker.title || speaker.organization}</p></div>)}</div> : <p className="mt-2 text-xs italic text-slate-400">Add speakers if this event has people appearing on stage.</p>}</section> : null}
         {settings.showSponsors ? <section className="border-t border-hairline pt-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Sponsors</p>{sponsors.length > 0 ? <div className="mt-3 flex flex-wrap items-center gap-4">{sponsors.slice(0, 4).map((sponsor) => sponsor.logoUrl ? <img key={sponsor.id} src={sponsor.logoUrl} alt={sponsor.companyName} className="h-8 w-24 object-contain" /> : <span key={sponsor.id} className="text-xs font-semibold text-slate-500">{sponsor.companyName}</span>)}</div> : <p className="mt-2 text-xs italic text-slate-400">Confirmed sponsor logos will appear here.</p>}</section> : null}
@@ -177,7 +196,7 @@ function RegistrationPreview({ event, settings, sponsors, hasTickets, timeZone }
   );
 }
 
-export default function ShareSection({ event }: { event: Event }) {
+export default function ShareSection({ event, setup }: { event: Event; setup?: {step:string; next:string|null} }) {
   const [, navigate] = useLocation();
   const search = useSearch();
   const share = useShareEvent();
@@ -189,7 +208,11 @@ export default function ShareSection({ event }: { event: Event }) {
   const { data: workspaceSettings } = useSettings();
   const [activeWorkspace, setActiveWorkspace] = useState<"design" | "pricing" | "sender" | null>(null);
   const [showDetails, setShowDetails] = useState(false);
-  const { draft, setDraft, guestTypesInput, setGuestTypesInput, state: designState, recovery } = useRegistrationDesignDraft(event);
+  const { draft: savedDraft, setDraft, guestTypesInput, setGuestTypesInput, state: designState, recovery } = useRegistrationDesignDraft(event);
+  const draft = { ...savedDraft, guestAgenda: savedDraft.guestAgenda ?? event.registrationPage.guestAgenda ?? [] };
+  const timeZone = event.timeZone ?? workspaceSettings?.timeZone ?? localTimeZone();
+  const agendaEditor = <GuestAgendaEditor title={setup?.step === "build" ? "Guest agenda" : "4. Guest agenda"} event={event} timeZone={timeZone} page={draft}
+    onChange={patch => setDraft(current => ({...current, ...patch}))} />;
   const progress = useEventLaunchProgress(event);
   const requestedStep = EVENT_LAUNCH_STEP_IDS.find((step) => step === new URLSearchParams(search).get("step")) ?? null;
   const requestedStepUnlocked = requestedStep ? progress.unlocked[requestedStep] : false;
@@ -208,14 +231,14 @@ export default function ShareSection({ event }: { event: Event }) {
 
   const publish = async () => {
     try {
-      validateQuestions();
+      validatePage();
       const registrationPage = normalizeRegistrationPage({ ...draft, paymentUrl: null, registrationTypes: guestTypesInput.split(",") });
       setDraft(registrationPage);
       setGuestTypesInput(registrationPage.registrationTypes.join(", "));
       await update.mutateAsync({ id: event.id, patch: registrationDesignPatch(registrationPage) });
       await share.mutateAsync({ id: event.id });
       recovery.markPublished(registrationPage);
-      toast({ title: "Registration site published", description: "Copy the link and send it to your guests." });
+      if (!setup) toast({ title: "Registration site published", description: "Copy the link and send it to your guests." });
     } catch (error) {
       toast({ title: "Couldn't publish the site", description: error instanceof Error ? error.message : "Please try again." });
     }
@@ -228,7 +251,15 @@ export default function ShareSection({ event }: { event: Event }) {
     window.requestAnimationFrame(() => document.getElementById("event-launch-guide")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
-  const validateQuestions = () => {
+  const validatePage = () => {
+    const days = eventDayOptions(event.date, event.endDate, timeZone);
+    for (const [index, item] of draft.guestAgenda.entries()) {
+      if (!item.title.trim() || !item.startTime) throw new Error(`Add a name and time for guest activity ${index+1}, or remove it.`);
+      if (item.dayNumber > days.length) throw new Error(`Choose an event day for guest activity ${index+1}.`);
+      if (item.duration !== null && (!Number.isInteger(item.duration) || item.duration < 1 || item.duration > 1440)) {
+        throw new Error("Enter a whole number of minutes from 1 to 1440 or leave the duration blank.");
+      }
+    }
     const seen = new Set<string>();
     for (const question of draft.questions) {
       const label = question.label.trim();
@@ -238,8 +269,8 @@ export default function ShareSection({ event }: { event: Event }) {
       if (question.type === "select" && !question.options.some(option => option.trim())) throw new Error(`Add at least one choice for ${label}.`);
     }
   };
-  const save = (returnAfterSave = false) => {
-    try { validateQuestions(); } catch (error) { toast({ title: "Check your RSVP questions", description: error instanceof Error ? error.message : "Complete your questions first." }); return; }
+  const save = (returnAfterSave = false, goToDashboard = false) => {
+    try { validatePage(); } catch (error) { toast({ title: "Check the registration page", description: error instanceof Error ? error.message : "Complete your questions first." }); return; }
     const registrationPage = normalizeRegistrationPage({ ...draft, paymentUrl: null, registrationTypes: guestTypesInput.split(",") });
     setDraft(registrationPage);
     setGuestTypesInput(registrationPage.registrationTypes.join(", "));
@@ -248,8 +279,10 @@ export default function ShareSection({ event }: { event: Event }) {
       {
         onSuccess: () => {
           recovery.markPublished(registrationPage);
-          toast({ title: "Registration site saved", description: "The public page now uses this design." });
-          if (returnAfterSave) returnToLaunchGuide();
+          if (!setup || !returnAfterSave) toast({ title: "Registration site saved", description: event.shareToken ? "The public page now uses this design." : "Your page is private until you publish it." });
+          if (goToDashboard) navigate("/app");
+          else if (returnAfterSave && setup?.next) navigate(setup.next);
+          else if (returnAfterSave) returnToLaunchGuide();
         },
         onError: (error) => toast({ title: "Couldn't save the registration site", description: error.message }),
       },
@@ -336,10 +369,40 @@ export default function ShareSection({ event }: { event: Event }) {
     navigate(eventLaunchStepHref(event.id, step));
   };
 
+  if (setup?.step === "build") return (
+    <Panel>
+      <PanelHeader title="Registration page" description="Choose what guests see when they open your invitation." />
+      <div className="grid gap-5 p-5">
+        <div role="status" className="rounded-lg border border-hairline bg-surface p-3 text-xs text-muted-foreground">{designState.message}{designState.remote ? <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => recovery.useServerDraft()}>Recover server draft</Button> : null}</div>
+        <Label className="grid gap-2">Event headline
+          <Input maxLength={120} placeholder={event.title} value={draft.headline} onChange={e => setDraft(current => ({...current, headline:e.target.value}))} />
+        </Label>
+        <Label className="grid gap-2">Welcome message
+          <Textarea rows={4} maxLength={2000} value={draft.welcomeMessage} placeholder={event.description || "What should guests know?"} onChange={e => setDraft(current => ({...current, welcomeMessage:e.target.value}))} />
+        </Label>
+        <Label className="grid gap-2">Guest types, separated by commas
+          <Input value={guestTypesInput} placeholder="General, VIP, Speaker" onChange={e => setGuestTypesInput(e.target.value)} />
+        </Label>
+        {agendaEditor}
+        <div className="flex flex-wrap gap-2">
+          <Button data-studio-action="save_registration" disabled={update.isPending} onClick={() => save(true)}>Save and continue</Button>
+          <Button variant="outline" disabled={update.isPending} onClick={() => save(true,true)}>Save and return to dashboard</Button>
+        </div>
+      </div>
+    </Panel>
+  );
+  if (setup?.step === "send" && !event.shareToken) return (
+    <Panel className="space-y-4 p-5">
+      <h2 className="font-semibold">Publish your registration page</h2>
+      <p>Publishing creates the guest link. You’ll review recipients before sending any invitations.</p>
+      <Button data-studio-action="publish_registration" disabled={share.isPending || update.isPending} onClick={() => void publish()}>Publish registration page</Button>
+    </Panel>
+  );
+
   return (
     <div className="space-y-6">
-      {activeWorkspace === null ? (
-        <div id="event-launch-guide"><EventLaunchGuide event={event} focusStep={requestedStep} publishing={share.isPending || update.isPending} onDesignInvite={revealInvitationDesign} onPublishInvite={() => void publish()} onSendInvites={revealInvitationSender} onPriceTickets={revealTicketPricing} /></div>
+      {setup && setup.step !== "payments" ? null : activeWorkspace === null ? (
+        <div id="event-launch-guide"><EventLaunchGuide paymentsOnly={setup?.step === "payments"} event={event} focusStep={requestedStep} publishing={share.isPending || update.isPending} onDesignInvite={revealInvitationDesign} onPublishInvite={() => void publish()} onSendInvites={revealInvitationSender} onPriceTickets={revealTicketPricing} /></div>
       ) : (
         <EventLaunchContextBar
           activeStep={activeWorkspace === "design" ? 3 : activeWorkspace === "pricing" ? 4 : 6}
@@ -350,9 +413,9 @@ export default function ShareSection({ event }: { event: Event }) {
           onStepSelect={selectLaunchStep}
         />
       )}
-      {activeWorkspace === "pricing" ? <div id="guided-ticket-pricing"><GuidedTicketPricing event={event} onDone={returnToLaunchGuide} /></div> : null}
-      {activeWorkspace === "sender" ? <div id="guided-invitation-sender"><TicketInvitationBuilder event={event} guided onDone={returnToLaunchGuide} onEditDesign={revealInvitationDesign} /></div> : null}
-      {activeWorkspace === null || activeWorkspace === "design" ? <details className="rounded-xl border border-hairline bg-background" open={showDetails} onToggle={(event) => { setShowDetails(event.currentTarget.open); if (!event.currentTarget.open && activeWorkspace === "design") setActiveWorkspace(null); }}>
+      {activeWorkspace === "pricing" ? <div id="guided-ticket-pricing"><GuidedTicketPricing event={event} onDone={setup ? undefined : returnToLaunchGuide} /></div> : null}
+      {activeWorkspace === "sender" ? <div id="guided-invitation-sender"><TicketInvitationBuilder event={event} guided onDone={setup ? undefined : returnToLaunchGuide} onEditDesign={setup ? () => navigate(`/app/events/${event.id}/share?guide=1&step=invite-design`) : revealInvitationDesign} /></div> : null}
+      {(!setup && activeWorkspace === null) || activeWorkspace === "design" ? <details className="rounded-xl border border-hairline bg-background" open={showDetails} onToggle={(event) => { setShowDetails(event.currentTarget.open); if (!setup && !event.currentTarget.open && activeWorkspace === "design") setActiveWorkspace(null); }}>
         <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-foreground">{activeWorkspace === "design" ? "Invitation design and preview" : "Advanced public links and settings"}</summary>
         <div id="registration-site-builder" className="grid gap-6 border-t border-hairline p-5 2xl:grid-cols-[minmax(0,7fr)_minmax(340px,5fr)]">
       <div className="space-y-6">
@@ -407,11 +470,7 @@ export default function ShareSection({ event }: { event: Event }) {
                   <Label htmlFor="template-welcome">3. Welcome text</Label>
                   <Textarea id="template-welcome" value={draft.welcomeMessage} maxLength={2000} rows={6} placeholder={event.description ?? "Tell guests why you would love them to attend."} onChange={(event) => setDraft((current) => ({ ...current, welcomeMessage: event.target.value }))} />
                 </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><Label htmlFor="template-agenda">4. Agenda introduction</Label><Button asChild type="button" size="sm" variant="ghost"><a href={`/app/events/${event.id}/run-of-show`}>Edit timed agenda</a></Button></div>
-                  <Textarea id="template-agenda" value={draft.agendaIntroduction} maxLength={1500} rows={4} placeholder="Give guests a short overview of what to expect." disabled={generateCopy.isPending} onChange={(event) => setDraft((current) => ({ ...current, agendaIntroduction: event.target.value }))} />
-                  <p className="text-xs text-muted-foreground">Timed agenda items come from the Run of Show.</p>
-                </div>
+                <div className="min-w-0 sm:col-span-2">{agendaEditor}</div>
               </div>
             </section>
 
@@ -443,7 +502,7 @@ export default function ShareSection({ event }: { event: Event }) {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4 sm:col-span-2">
                 <div>
                   <p className="text-sm font-semibold text-foreground">Need help with the wording?</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Beebizy uses the event details and run of show to create a starter draft. You stay in control and can edit every word.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Beebizy uses the event details and saved guest agenda to create a starter draft. You stay in control and can edit every word.</p>
                 </div>
                 <Button type="button" variant="outline" onClick={draftRegistrationCopy} disabled={generateCopy.isPending}>
                   <Sparkles className="mr-1.5 size-4" />{generateCopy.isPending ? "Drafting..." : "Draft About & Agenda with AI"}
@@ -482,11 +541,6 @@ export default function ShareSection({ event }: { event: Event }) {
                 </div>
                 <Button type="button" size="sm" variant="outline" disabled={draft.infoPages.length >= 6} onClick={() => setDraft((current) => ({ ...current, infoPages: [...current.infoPages, newInfoPage()] }))}><Plus className="mr-1.5 size-4" aria-hidden="true" />Add information page</Button>
               </fieldset>
-              <div className="hidden space-y-1.5 sm:col-span-2">
-                <Label htmlFor="registration-agenda-introduction">Agenda introduction</Label>
-                <Textarea id="registration-agenda-introduction" value={draft.agendaIntroduction} maxLength={1500} rows={5} placeholder="Give guests a short overview of what to expect before the detailed schedule." disabled={generateCopy.isPending} onChange={(event) => setDraft((current) => ({ ...current, agendaIntroduction: event.target.value }))} />
-                <p className="text-xs text-muted-foreground">The timed agenda below still comes from the run of show.</p>
-              </div>
               <fieldset className="space-y-3 rounded-xl border border-hairline p-4 sm:col-span-2">
                 <legend className="px-1 text-sm font-semibold text-foreground">Featured speakers</legend>
                 <p className="text-xs text-muted-foreground">Add up to eight speakers. Their photos and public details appear on the registration page.</p>
@@ -527,7 +581,6 @@ export default function ShareSection({ event }: { event: Event }) {
               </div>
               <div className="space-y-3 rounded-lg border border-hairline p-3">
                 <div><label className="flex items-center justify-between gap-3 text-sm"><span>Ask for company, school, or organization</span><Switch checked={draft.collectOrganization} onCheckedChange={(checked) => setDraft((current) => ({ ...current, collectOrganization: checked }))} /></label><p className="mt-1 pr-12 text-xs text-muted-foreground">Adds an optional field so guests can name the business, school, nonprofit, or group they represent.</p></div>
-                <label className="flex items-center justify-between gap-3 text-sm"><span>Show public agenda</span><Switch checked={draft.showAgenda} onCheckedChange={(checked) => setDraft((current) => ({ ...current, showAgenda: checked }))} /></label>
                 <label className="flex items-center justify-between gap-3 text-sm"><span>Show featured speakers</span><Switch checked={draft.showSpeakers} onCheckedChange={(checked) => setDraft((current) => ({ ...current, showSpeakers: checked }))} /></label>
                 <label className="flex items-center justify-between gap-3 text-sm"><span>Show volunteer signup</span><Switch checked={draft.showVolunteerSignup} onCheckedChange={(checked) => setDraft((current) => ({ ...current, showVolunteerSignup: checked }))} /></label>
               </div>
@@ -536,6 +589,7 @@ export default function ShareSection({ event }: { event: Event }) {
             <div className="flex flex-wrap gap-2 border-t border-hairline pt-4">
               <Button onClick={() => save(true)} disabled={update.isPending}><Save className="mr-1.5 size-4" /> {update.isPending ? "Saving..." : "Save invitation and continue"}</Button>
               {eventUrl ? <Button asChild variant="outline"><a href={eventUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1.5 size-4" />Open live page</a></Button> : null}
+              {setup && <Button variant="outline" disabled={update.isPending} onClick={() => save(true,true)}>Save and return to dashboard</Button>}
               {event.shareToken ? <Button asChild variant="outline"><Link href={`/e/${event.shareToken}`}>Preview guest page</Link></Button> : null}
             </div>
           </div>
@@ -564,7 +618,7 @@ export default function ShareSection({ event }: { event: Event }) {
           <Panel>
             <PanelHeader title="Publish registration site" description="Nothing about this event is public until you turn sharing on" />
             <EmptyState icon={Globe} title="Your design is private" description="Publish when it is ready. Beebizy will create one guest link for event details and registration." action={
-              <Button disabled={share.isPending || update.isPending} onClick={() => void publish()}>
+              <Button data-studio-action="publish_registration" disabled={share.isPending || update.isPending} onClick={() => void publish()}>
                 <Globe className="mr-1.5 size-4" /> {share.isPending || update.isPending ? "Publishing..." : "Publish registration site"}
               </Button>
             } />

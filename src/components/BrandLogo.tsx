@@ -1,14 +1,3 @@
-/**
- * The Beebizy logo.
- *
- * This is the real asset — the hand-lettered wordmark with the bee and its flight path —
- * not a substitute. The rebuild had been drawing a generic hexagon in the chrome, which
- * threw away the one piece of the brand nobody could mistake for another product.
- *
- * It is a full lockup: mark plus wordmark. So nothing that uses it should print
- * "Beebizy" alongside it, and the alt text carries the name for anyone who can't see it.
- */
-
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +18,12 @@ export function BrandLogo({
   return (
     <span className={cn("inline-flex shrink-0 items-center", className)}>
       <img
-        src="/beebizy-logo.png"
+        src="/beebizy-logo.png?v=20261212"
         alt="Beebizy"
         /* Intrinsic size of the asset, so the browser reserves the right box and the
            layout doesn't jump while it loads. */
-        width={2198}
-        height={1087}
+        width={512}
+        height={512}
         className={cn("w-auto object-contain", SIZES[size])}
       />
     </span>

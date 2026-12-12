@@ -322,10 +322,10 @@ export function useAllEventHealth(): UseQueryResult<EventHealth[], Error> {
 
 /* --------------------------------------------------------------------- events */
 
-export function useEvents(filter?: EventFilter) {
+export function useEvents(filter?: EventFilter, refetchInterval?: number) {
   const { experience } = useAccountExperience();
   const scopedFilter = { ...filter, experience: filter?.experience ?? experience };
-  return useAdapterQuery(qk.eventList(scopedFilter), (a) => a.events.list(scopedFilter));
+  return useAdapterQuery(qk.eventList(scopedFilter), (a) => a.events.list(scopedFilter), { refetchInterval });
 }
 
 export function useEvent(id: string, refetchInterval?: number): UseQueryResult<Event | null, Error> {
@@ -380,7 +380,7 @@ export function useDeleteEvent() {
 }
 
 export function useShareEvent() {
-  return useAdapterMutation((a, vars: { id: string }) => a.events.share(vars.id), (vars) => [qk.event(vars.id)]);
+  return useAdapterMutation((a, vars: { id: string }) => a.events.share(vars.id), (vars) => eventDerivedKeys(vars.id));
 }
 
 export function useCreateEventFromTemplate() {
@@ -1032,7 +1032,7 @@ export function useSendTicketInvitations() {
   return useAdapterMutation(
     (a, vars: { eventId: string; recipients: Array<{ name: string; email: string }>; consentConfirmed: boolean; testOnly?: boolean }) =>
       a.tickets.sendInvitations(vars.eventId, vars.recipients, { consentConfirmed: vars.consentConfirmed, testOnly: vars.testOnly }),
-    (vars) => [qk.ticketInvitations(vars.eventId)],
+    (vars) => [qk.ticketInvitations(vars.eventId), ...eventDerivedKeys(vars.eventId)],
   );
 }
 

@@ -20,7 +20,7 @@ export function useEventLaunchProgress(event: Event | null | undefined) {
   const { data: identity, isLoading: identityLoading } = useMe();
   const stripeConnectExempt = identity ? !workspaceUsesStripeConnect(identity.access) : true;
   const { data: tickets } = useTickets(eventId);
-  const { data: connect, isLoading: connectLoading } = useStripeConnectStatus({ enabled: Boolean(identity) && !stripeConnectExempt });
+  const { data: connect, isLoading: connectLoading, isError: connectFailed, refetch: retryConnectStatus } = useStripeConnectStatus({ enabled: Boolean(identity) && !stripeConnectExempt });
   const { data: invitations } = useTicketInvitations(eventId);
   const { data: registrations } = useRegistrations();
   const activeTickets = (tickets ?? []).filter((ticket) => ticket.isActive);
@@ -50,6 +50,8 @@ export function useEventLaunchProgress(event: Event | null | undefined) {
     completion,
     connect,
     connectLoading,
+    connectFailed,
+    retryConnectStatus,
     contactableInvitees,
     invitations: invitations ?? [],
     invitationsSent,

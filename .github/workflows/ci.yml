@@ -37,6 +37,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Typecheck API
+        if: '!cancelled()'
+        run: npm run typecheck:api
+
       - name: Lint
         if: '!cancelled()'
         run: npm run lint

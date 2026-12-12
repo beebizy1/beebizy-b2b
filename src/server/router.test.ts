@@ -1,3 +1,5 @@
+vi.mock("./conferenceRoutes",()=>({publicConferenceRequest:vi.fn().mockResolvedValue(null),authenticatedConferenceRequest:vi.fn()}));
+vi.mock("./attendeeGoogle",()=>({finishAttendeeGoogle:vi.fn()}));
 vi.mock("./competitions",()=>Object.fromEntries(["listCompetitions","createCompetition","getCompetition","competitionEntriesPage","saveCompetition","publicCompetition","startCompetitionEntry","founderCompetitionPortal","saveCompetitionEntry","submitCompetitionEntry","saveCompetitionSlides","addCompetitionJudge","revokeCompetitionJudge","assignCompetitionReview","judgeCompetitionPortal","saveCompetitionReview","updateCompetitionEntry","draftCompetitionMessages","sendCompetitionMessages","saveCompetitionSurvey","saveCompetitionSurveyDraft"].map(name=>[name,vi.fn()])));
 vi.mock("./competitionAutomationStore",()=>Object.fromEntries(["getCompetitionAutomation","saveCompetitionAutomation","approveCompetitionAutomation","pauseCompetitionAutomation"].map(name=>[name,vi.fn()])));
 vi.mock("./competitionAutomationJobs",()=>({queueCompetitionAutomation:vi.fn(),wakeCompetitionAutomation:vi.fn()}));
@@ -19,7 +21,6 @@ vi.mock("./repos", () => {
   const child = () => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() });
   return {
     eventByShareToken: vi.fn(),
-    publicAgenda: vi.fn(),
     publicTickets: vi.fn(),
     publicSponsors: vi.fn().mockResolvedValue([]),
     publicFloorplan: vi.fn(),
@@ -210,7 +211,7 @@ vi.mock("./fundraisingUx", () => ({
 const { config, handleRequest, requireScopedRoute } = await import("../../api/router");
 const { addEventSizeQuestion } = await import("./eventOperations");
 const { authorize, HttpError, requireBeebizyOperator } = await import("./auth");
-const { deposits, vendorPaymentPlans, feedback, events, registrations, members, runOfShow, eventVendors, eventByShareToken, publicAgenda, publicSponsors, publicFloorplan, publicVolunteerNeeds, publicAssignment, publicCheckInStation, publicAttendanceDashboard, setPublicCheckIn, createPublicWalkIn, removePublicWalkIn, completePublicAssignment, reopenPublicAssignment, publicRegistration, publicVolunteerSignup, publicRfp, publicRfpResponse, publicVendorConversation, publicVendorReply } = await import("./repos");
+const { deposits, vendorPaymentPlans, feedback, events, registrations, members, runOfShow, eventVendors, eventByShareToken, publicSponsors, publicFloorplan, publicVolunteerNeeds, publicAssignment, publicCheckInStation, publicAttendanceDashboard, setPublicCheckIn, createPublicWalkIn, removePublicWalkIn, completePublicAssignment, reopenPublicAssignment, publicRegistration, publicVolunteerSignup, publicRfp, publicRfpResponse, publicVendorConversation, publicVendorReply } = await import("./repos");
 const { createCheckoutSession, handleStripeWebhook } = await import("./billing");
 const { openTicketInvitation, sendTicketInvitations } = await import("./ticketInvitations");
 const { sendVendorEventPackets } = await import("./vendorEventPackets");
@@ -475,6 +476,19 @@ describe("single-event collaborator routing", () => {
     ).toThrowError(expect.objectContaining({ status: 403 }));
   });
 
+  it("limits conference administration and recovered drafts to the assigned event", () => {
+    const eventId = "evt_conference_11111111-1111-4111-8111-111111111111";
+    const otherId = "evt_conference_22222222-2222-4222-8222-222222222222";
+    const scoped = { ...context, eventScopeId: eventId };
+    const url = new URL("http://localhost/api/conferences");
+    expect(() => requireScopedRoute(scoped, ["conferences"], "GET", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["conferences", eventId, "dashboard"], "GET", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["conferences", otherId, "team"], "PUT", {}, url)).toThrowError(expect.objectContaining({ status: 404 }));
+    expect(() => requireScopedRoute(scoped, ["conferences"], "POST", {}, url)).toThrow();
+    expect(() => requireScopedRoute(scoped, ["editor-drafts", `conference-import-${eventId}`], "PUT", {}, url)).not.toThrow();
+    expect(() => requireScopedRoute(scoped, ["editor-drafts", `conference-session-${otherId}-33333333-3333-4333-8333-333333333333`], "PUT", {}, url)).toThrowError(expect.objectContaining({ status: 403 }));
+  });
+
   it("allows conversations only through the scoped vendor repository checks", () => {
     expect(() =>
       requireScopedRoute(
@@ -525,9 +539,10 @@ describe("event copy assistant", () => {
 
   it("generates editable registration-page copy from the event and agenda", async () => {
     vi.mocked(authorize).mockResolvedValue(context);
-    vi.mocked(events.get).mockResolvedValue(event as never);
-    const { runOfShow } = await import("./repos");
-    vi.mocked(runOfShow.list).mockResolvedValue([{ id: "cue-1", title: "Welcome" }] as never);
+    const welcome = { id:"public", title:"Welcome", startTime:"09:00", dayNumber:1, description:"Lobby", duration:null };
+    const invitation = { ...event, registrationPage:{ showAgenda:true, guestAgenda:[welcome] } };
+    vi.mocked(events.get).mockResolvedValue(invitation as never);
+    vi.mocked(runOfShow.list).mockClear();
     vi.mocked(generateRegistrationCopy).mockResolvedValue({
       aboutHeading: "Why we are gathering",
       aboutBody: "A clear description for guests.",
@@ -542,9 +557,10 @@ describe("event copy assistant", () => {
     }));
 
     expect(response.status).toBe(200);
+    expect(runOfShow.list).not.toHaveBeenCalled();
     expect(generateRegistrationCopy).toHaveBeenCalledWith(expect.objectContaining({
-      event,
-      agenda: [{ id: "cue-1", title: "Welcome" }],
+      event: invitation,
+      agenda: [welcome],
       userId: "user-owner",
     }));
   });
@@ -1104,6 +1120,25 @@ describe("public attendance dashboard", () => {
 });
 
 describe("public event signup endpoints", () => {
+  it("only serves the guest agenda and excludes hidden content even from nested settings", async () => {
+    const item = { id:"public1", title:"Dinner", dayNumber:1, startTime:"18:00", duration:60, description:"Hall" };
+    for (const showAgenda of [true, false]) {
+      vi.mocked(eventByShareToken).mockResolvedValueOnce({
+        event: { id:"event-1", registrationPage: { showAgenda, showSponsors:false, showVolunteerSignup:false,
+          guestAgenda:[{...item, responsible:"Private owner"}], agendaIntroduction:"Guest introduction" } } as never,
+        timeZone:"America/Chicago",
+      });
+      vi.mocked(runOfShow.list).mockClear();
+      const response = await handleRequest(new Request("http://localhost/api/public/events/example"));
+      const payload = await response.json();
+      expect(payload.agenda).toEqual(showAgenda ? [item] : []);
+      expect(payload.event.registrationPage.guestAgenda).toEqual(payload.agenda);
+      expect(payload.event.registrationPage.agendaIntroduction).toBe(showAgenda ? "Guest introduction" : "");
+      expect(JSON.stringify(payload)).not.toContain("Private owner");
+      expect(runOfShow.list).not.toHaveBeenCalled();
+    }
+  });
+
   it("does not fetch internal schedule or volunteer coverage for disabled public sections", async () => {
     vi.mocked(eventByShareToken).mockResolvedValue({
       event: {
@@ -1112,7 +1147,7 @@ describe("public event signup endpoints", () => {
       } as never,
       timeZone: "America/Los_Angeles",
     });
-    vi.mocked(publicAgenda).mockClear();
+    vi.mocked(runOfShow.list).mockClear();
     vi.mocked(publicVolunteerNeeds).mockClear();
     const response = await handleRequest(new Request("http://localhost/api/public/events/share-1"));
     expect(response.status).toBe(200);
@@ -1121,7 +1156,7 @@ describe("public event signup endpoints", () => {
       sponsors: [],
       volunteerNeeds: [],
     });
-    expect(publicAgenda).not.toHaveBeenCalled();
+    expect(runOfShow.list).not.toHaveBeenCalled();
     expect(publicSponsors).not.toHaveBeenCalled();
     expect(publicVolunteerNeeds).not.toHaveBeenCalled();
   });
@@ -1138,6 +1173,18 @@ describe("public event signup endpoints", () => {
     expect(await response.json()).toMatchObject({ floorplan: { id: "floorplan-1", name: "Ballroom" } });
     expect(publicFloorplan).toHaveBeenCalledWith("floorplan-token");
     expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it("keeps the RSVP successful when CRM synchronization fails after registration", async () => {
+    const hubspot = await import("./hubspot");
+    vi.mocked(hubspot.syncHubSpotRegistrationIfEnabled).mockRejectedValueOnce(new Error("CRM unavailable"));
+    vi.mocked(publicRegistration).mockResolvedValueOnce({ id: "reg-1", ownerId: "ws-1" } as never);
+    const response = await handleRequest(new Request("http://localhost/api/public/events/share-1/registrations", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Ada", email: "ada@example.com", segment: "Investor" }),
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ id: "reg-1" });
   });
 
   it("registers one guest without requiring a user session", async () => {

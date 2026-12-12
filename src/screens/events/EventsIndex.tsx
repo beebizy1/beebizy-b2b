@@ -34,7 +34,7 @@ export default function EventsIndex() {
   const [locationId, setLocationId] = useState<string>(ALL_LOCATIONS);
   const [search, setSearch] = useState("");
 
-  const { data: events, isLoading, isError, error, refetch } = useEvents();
+  const { data: events, isLoading, isError, error, refetch } = useEvents(undefined, 15_000);
   const {
     data: locations,
     isError: locationsAreUnavailable,
@@ -89,7 +89,7 @@ export default function EventsIndex() {
                     {location.name}
                   </SelectItem>
                 ))}
-                <SelectItem value={UNASSIGNED_LOCATION}>No saved venue</SelectItem>
+                <SelectItem value={UNASSIGNED_LOCATION}>Custom or undecided venue</SelectItem>
               </SelectContent>
             </Select>
             <Button asChild>

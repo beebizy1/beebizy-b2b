@@ -23,6 +23,7 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { useEvents, useMe } from "@/data/hooks";
+import { useDataMode } from "@/data/provider";
 import { usePreferences } from "@/app/preferences";
 import { visibleNavItems } from "./nav";
 import { planHasCapability, type PlanId } from "@/data/plans";
@@ -87,6 +88,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const { data: identity } = useMe();
+  const { mode } = useDataMode();
   const { when } = usePreferences();
   const [, navigate] = useLocation();
   const { data: events } = useEvents();
@@ -142,7 +144,7 @@ export function CommandPalette({
             <CommandSeparator />
 
             <CommandGroup heading="Go to">
-              {visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile).map((item) => (
+              {visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile, mode === "live").map((item) => (
                 <CommandItem key={item.href} value={`${item.label} ${item.hint}`} onSelect={() => go(item.href)}>
                   <item.icon className="mr-2 size-4" aria-hidden="true" />
                   <span>{item.label}</span>

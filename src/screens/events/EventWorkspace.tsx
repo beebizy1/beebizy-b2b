@@ -98,6 +98,7 @@ import {
   useSendAssignmentSummaries,
   useUpdateEvent,
 } from "@/data/hooks";
+import { timeZoneLabel } from "@/lib/datetime";
 import { usePreferences, type Preferences } from "@/app/preferences";
 import { eventSectionHref, eventSectionLabel, eventTabHref, eventTabsForEvent, orderedEventTabs, tabFromSlug, visibleEventTabs, type EventTab, type EventTabId } from "@/app/shell/nav";
 import { DEFAULT_EVENT_NAVIGATION, type EventNavigationSettings, type EventNavigationTabId, type HideableEventTabId } from "@/data/eventNavigation";
@@ -109,11 +110,9 @@ import { useAccountExperience } from "@/app/useAccountExperience";
 import { useSession } from "@/app/session";
 import { eventDetailsReturnTarget, eventLaunchStepHref, type EventLaunchStepId } from "@/data/eventLaunchGuide";
 import OverviewSection from "./sections/OverviewSection";
-import OperationsPanel from "./sections/OperationsPanel";
 import GuestsSection from "./sections/GuestsSection";
 import ShareSection from "./sections/ShareSection";
 import FloorplanPanel from "./sections/FloorplanPanel";
-import RfpPanel from "./sections/RfpPanel";
 import DepositsPanel from "./sections/DepositsPanel";
 import AnalyticsPanel from "./sections/AnalyticsPanel";
 import { CheckInPanel } from "./sections/CheckInPanel";
@@ -125,6 +124,7 @@ import { ChecklistPanel, MoodBoardPanel, RunOfShowPanel } from "./sections/PlanS
 import { MenuPanel, VendorCoveragePanel, VendorsPanel } from "./sections/VendorsSection";
 import EventLiveUpdates from "./EventLiveUpdates";
 import EventSpreadsheetImportDialog from "./EventSpreadsheetImportDialog";
+import EventSetup, { setupHref, useSetupSteps } from "./EventSetup";
 import EventLaunchContextBar from "./EventLaunchContextBar";
 import { useEventLaunchProgress } from "./useEventLaunchProgress";
 import {
@@ -143,11 +143,11 @@ import {
  * 1am Portland is the next day there and the same day in Honolulu.
  */
 function formatRange(event: Event, prefs: Preferences): string {
-  const startText = prefs.date(event.date, "dayMonthYearTime");
+  const startText = `${prefs.date(event.date, "dayMonthYearTime")} ${timeZoneLabel(prefs.timeZone, new Date(event.date))}`;
   if (!event.endDate) return startText;
   const sameDay = prefs.daysUntil(event.endDate) === prefs.daysUntil(event.date);
   const endText = prefs.date(event.endDate, sameDay ? "time" : "dayMonthTime");
-  return `${startText} – ${endText}`;
+  return `${startText} – ${endText} ${timeZoneLabel(prefs.timeZone, new Date(event.endDate))}`;
 }
 
 function SortableEventTab({
@@ -622,12 +622,15 @@ function WorkspaceHeader({
             </Button>
             {experience === "standard" ? (
               <Button asChild variant="outline" size="sm" className="h-12 bg-white px-5 text-base font-bold">
-                <Link href={active === "share" ? `/app/events/${event.id}` : eventSectionHref(event.id, "share")}>
+                <Link href={`/app/events/${event.id}/edit?guide=1`}>
                   <Upload className="mr-1.5 size-3.5" />
-                  {active === "share" ? "Back to Event" : "Share"}
+                  Event setup
                 </Link>
               </Button>
             ) : null}
+            {experience === "standard" && <Button asChild variant="outline" className="h-12 bg-white">
+              <Link href={`/app/events/${event.id}/share?guide=1&step=build`}>Registration site</Link>
+            </Button>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="h-12 border-2 border-primary bg-white px-5 text-base font-bold hover:bg-primary-muted">
@@ -851,6 +854,7 @@ export default function EventWorkspace({ id, section: slug }: { id: string; sect
   const search = useSearch();
   const { data: event, isLoading, isError, error, refetch } = useEvent(id, 15_000);
   const launchProgress = useEventLaunchProgress(event);
+  const steps = useSetupSteps(Boolean(event?.auctionPublicToken));
   const { data: health } = useEventHealth(id, 15_000);
   const { data: identity } = useMe();
   const { experience } = useAccountExperience();
@@ -906,11 +910,17 @@ export default function EventWorkspace({ id, section: slug }: { id: string; sect
   const selectedDay = selectedEventDay(search, days);
   const guidedInviteList = active === "registrations" && returnTarget.label === "Back to launch guide";
   const launchWorkspace = active === "share";
+  const params = new URLSearchParams(search);
+  const current = launchWorkspace ? params.get("step") : active;
+  const setupIndex = steps.findIndex(step => step.id === current && step.path === active);
+  const guided = experience === "standard" && params.get("guide") === "1" && setupIndex >= 0;
+  const next = steps[setupIndex + 1];
+  if (launchWorkspace && params.get("guide") === "1" && !guided) return <Redirect to={eventSectionHref(id,"share")} replace />;
 
   return (
     <div className={cn("event-reference-theme space-y-6", (guidedInviteList || launchWorkspace) && "mx-auto max-w-6xl")}>
-      {!guidedInviteList && !launchWorkspace ? <EventWorkspaceTopBar /> : null}
-      {guidedInviteList ? (
+      {!guided && !guidedInviteList && !launchWorkspace ? <EventWorkspaceTopBar /> : null}
+      {guided ? <EventSetup steps={steps} current={steps[setupIndex].id} eventId={event.id} title={event.title} /> : guidedInviteList ? (
         <EventLaunchContextBar
           activeStep={2}
           eventTitle={event.title}
@@ -929,9 +939,18 @@ export default function EventWorkspace({ id, section: slug }: { id: string; sect
           canManageAccess={identity?.role === "owner"}
         />
       ) : null}
-      {!guidedInviteList && !launchWorkspace && active !== "overview" ? <EventLiveUpdates event={event} /> : null}
+      {guided && active === "run-of-show" && days.length > 1 && <nav aria-label="Event days" className="flex flex-wrap gap-2">
+        {days.map(day => <Button key={day.dayNumber} variant={selectedDay === day.dayNumber ? "secondary" : "outline"} asChild>
+          <Link href={`${setupHref(id,steps[setupIndex])}&day=${day.dayNumber}`}>{formatEventDayLabel(day)}</Link>
+        </Button>)}
+      </nav>}
+      {guided && active === "checklist" && enabledTabs.some(tab => tab.id === "vendors") &&
+        <details className="rounded-xl border border-hairline bg-white">
+          <summary className="cursor-pointer p-5 font-semibold">Find or add vendors</summary>
+          <VendorsPanel event={event} returnTo={setupHref(id, steps[setupIndex])} />
+        </details>}
+      {!guided && !guidedInviteList && !launchWorkspace && active !== "overview" ? <EventLiveUpdates event={event} /> : null}
       {active === "overview" ? <OverviewSection event={event} health={health} /> : null}
-      {active === "operations" ? <OperationsPanel event={event} /> : null}
       {active === "registrations" ? <GuestsSection event={event} /> : null}
       {active === "check-in" ? <CheckInPanel event={event} /> : null}
       {active === "run-of-show" ? <RunOfShowPanel event={event} selectedDay={selectedDay} /> : null}
@@ -960,13 +979,12 @@ export default function EventWorkspace({ id, section: slug }: { id: string; sect
       {active === "inspiration" ? <MoodBoardPanel event={event} /> : null}
       {active === "fundraising" ? <FundraisingPanel event={event} /> : null}
       {active === "analytics" ? <AnalyticsPanel event={event} /> : null}
-      {active === "share" ? <ShareSection key={event.id} event={event} /> : null}
+      {active === "share" ? <ShareSection key={guided ? current : event.id} event={event} setup={guided ? {step:steps[setupIndex].id, next:next ? setupHref(id,next) : null} : undefined} /> : null}
       {active === "menu" ? <MenuPanel event={event} /> : null}
       {active === "tickets" ? <TicketsPanel event={event} /> : null}
       {active === "raffle" ? <RafflePanel event={event} /> : null}
       {active === "silent-auction" ? <AuctionPanel event={event} only="silent" /> : null}
       {active === "live-auction" ? <LiveAuctionPanel event={event} /> : null}
-      {active === "rfp" ? <RfpPanel event={event} /> : null}
       {active === "deposits" ? <DepositsPanel event={event} /> : null}
     </div>
   );

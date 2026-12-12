@@ -19,6 +19,12 @@ describe("product navigation", () => {
     ]);
   });
 
+  it("places the conference organizer link beside Events in live Studio", () => {
+    const links = visibleNavItems(false, "enterprise", "standard", undefined, true);
+    const eventsIndex = links.findIndex(item => item.href === "/app/events");
+    expect(links[eventsIndex + 1]).toMatchObject({ label: "Conference admin", href: "/conference-admin" });
+  });
+
   it("does not mark Calendar and Events active at the same time", () => {
     expect(isNavActive("/app/calendar", "/app/calendar")).toBe(true);
     expect(isNavActive("/app/events", "/app/calendar")).toBe(false);
@@ -75,6 +81,16 @@ describe("product navigation", () => {
     expect(isAppPathAllowed("/app/vendors", "santa-clara")).toBe(false);
     expect(isAppPathAllowed("/app/vendors/vendor-1", "santa-clara")).toBe(true);
     expect(isAppPathAllowed("/app/fundraising", "santa-clara")).toBe(false);
+  });
+
+  it("keeps Command Center and RFP hidden even with an older workspace profile and saved order", () => {
+    const tabs = visibleEventTabs("enterprise", "standard", {
+      kind: "organization", experience: "standard", eventTabs: ["operations", "rfp", "fundraising"],
+    });
+    expect(orderedEventTabs(tabs, ["rfp", "operations"]).map(tab => tab.id)).toEqual(["overview", "fundraising"]);
+    for (const id of ["operations", "rfp"]) {
+      expect(visibleEventTabs().map(tab => tab.id)).not.toContain(id);
+    }
   });
 
   it("applies a saved tab order without losing new, unavailable, or duplicate tabs", () => {

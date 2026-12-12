@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/data/hooks";
 import { useDataMode, type DataMode } from "@/data/provider";
 import type { Identity } from "@/data/adapter";
+import StudioAnalytics from "../StudioAnalytics";
 import { useSession } from "@/app/session";
 import { identityErrorRequiresAccessDenied } from "@/app/identityError";
 import { AccountExperienceProvider } from "@/app/AccountExperienceProvider";
@@ -34,7 +35,7 @@ import { useAccountExperience } from "@/app/useAccountExperience";
 import { ErrorNotice } from "@/components/primitives";
 import { CommandPalette, useCommandPalette } from "./CommandPalette";
 import { FeedbackBot } from "./FeedbackBot";
-import { isNavActive, visibleNavItems, type NavItem } from "./nav";
+import { CONFERENCE_ADMIN_LINK, isNavActive, visibleNavItems, type NavItem } from "./nav";
 import { effectivePlan, SELF_SERVE_BILLING_ENABLED, SOLO_TRIAL_DAYS, type PlanId } from "@/data/plans";
 
 /**
@@ -112,14 +113,17 @@ function SidebarContent({
   const { user, signOut } = useSession();
   const { data: identity } = useMe();
   const { experience } = useAccountExperience();
+  const { mode } = useDataMode();
   const navigation: NavItem[] = eventScope
     ? [{
         label: eventScope.title,
         href: `/app/events/${eventScope.id}`,
         icon: Calendar,
         hint: "Open the event you have been invited to collaborate on",
-      }]
-    : visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile);
+      }, ...(mode === "live" && eventScope.id.startsWith("evt_conference_")
+        ? [{ ...CONFERENCE_ADMIN_LINK, href: `/conference-admin/${eventScope.id}` }]
+        : [])]
+    : visibleNavItems(canReviewFeedback, plan, experience, identity?.workspace?.profile, mode === "live");
 
   return (
     <div className="flex h-full flex-col border-r border-sidebar-border bg-sidebar">
@@ -339,6 +343,7 @@ function AppShellFrame({
         <div className="min-w-0 flex-1 p-4 pb-24 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28">
           <div className={cn("content-enter mx-auto w-full max-w-[1720px]", focusedEventWorkspace && "max-w-none")}>{children}</div>
         </div>
+        {identity && <StudioAnalytics key={identity.userId} account={identity.userId} demo={mode === "demo"}/>}
       </main>
 
       {!identity?.eventScope ? (

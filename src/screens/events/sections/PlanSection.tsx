@@ -1343,7 +1343,7 @@ export function RunOfShowPanel({ event, selectedDay: requestedDay = 1 }: { event
     <Panel>
       <PanelHeader
         title="Run of show"
-        description={`${days.length > 1 ? `${days.length}-day schedule · ` : ""}Cue times in ${timeZoneLabel}, the workspace\u2019s zone · Saved cues stay in Beebizy`}
+        description={`${days.length > 1 ? `${days.length}-day schedule · ` : ""}Cue times in ${timeZoneLabel}, the event time zone · Internal only. Manage the guest agenda on the registration site.`}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-success-tint px-5 py-3 text-xs text-success-text">

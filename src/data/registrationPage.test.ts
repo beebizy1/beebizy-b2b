@@ -71,6 +71,7 @@ describe("registration page settings", () => {
       aboutHeading: "Why we gather",
       aboutBody: "",
       agendaIntroduction: "",
+      guestAgenda: [],
       welcomeMessage: "Register below and we will see you there.",
       rsvpConfirmationTitle: "",
       rsvpConfirmationMessage: "",
@@ -207,6 +208,22 @@ describe("registration page settings", () => {
       postEventThankYou: "We appreciated having you with us.",
       postEventWrapUp: "The event welcomed our community and completed the planned program.",
     });
+  });
+
+  it("sorts guest activities by event day and clock time, removes private fields and respects hiding in emails", () => {
+    const item = { id:"lunch", dayNumber:1, startTime:"12:30", title:"Lunch", duration:60, description:"Hotel terrace" };
+    const guestAgenda = [
+      { ...item, id:"tomorrow", dayNumber:2, startTime:"08:00" },
+      { ...item, responsible:"Staff only" },
+      { ...item, id:"welcome", startTime:"09:00" },
+    ];
+    const patch = normalizeRegistrationPagePatch({guestAgenda});
+    expect(patch.guestAgenda?.map(entry => entry.id)).toEqual(["welcome", "lunch", "tomorrow"]);
+    expect(patch.guestAgenda?.[1]).toEqual(item);
+    const html = registrationInvitationHtml({
+      ...DEFAULT_REGISTRATION_PAGE, showAgenda:false, agendaIntroduction:"Hidden details",
+    }, "Test", null, "https://example.com");
+    expect(html).not.toContain("Hidden details");
   });
 
   it("keeps partial updates partial while applying the same validation", () => {

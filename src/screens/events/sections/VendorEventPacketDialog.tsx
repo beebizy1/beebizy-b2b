@@ -20,7 +20,7 @@ export default function VendorEventPacketDialog({ event, bookings }: { event: Ev
   const { when } = usePreferences(event.timeZone);
   const [open, setOpen] = useState(false);
   const [selectedVendorIds, setSelectedVendorIds] = useState<string[]>([]);
-  const [includeRunOfShow, setIncludeRunOfShow] = useState(true);
+  const [includeRunOfShow, setIncludeRunOfShow] = useState(false);
   const [selectedFloorplanIds, setSelectedFloorplanIds] = useState<string[]>([]);
   const [subject, setSubject] = useState(() => defaultVendorPacketSubject(event.title));
   const [message, setMessage] = useState(() => defaultVendorPacketMessage(event.title));
@@ -53,7 +53,7 @@ export default function VendorEventPacketDialog({ event, bookings }: { event: Ev
   const initialize = () => {
     setSelectedVendorIds(eligible.map((booking) => booking.vendorId));
     setSelectedFloorplanIds((floorplans ?? []).map((plan) => plan.id));
-    setIncludeRunOfShow((cues?.length ?? 0) > 0);
+    setIncludeRunOfShow(false);
     setConfirmed(false);
     setLastResult(null);
     setSuccessfulTestKey(null);
@@ -135,7 +135,7 @@ export default function VendorEventPacketDialog({ event, bookings }: { event: Ev
 
           <section className="space-y-3">
             <div><h3 className="text-sm font-semibold">2. Choose attachments</h3><p className="text-xs text-muted-foreground">PDFs are generated from the latest saved event data at send time.</p></div>
-            <label className="flex items-start gap-3 rounded-lg border border-hairline p-3"><input className="mt-1 size-4 accent-[hsl(var(--primary))]" type="checkbox" checked={includeRunOfShow} disabled={!cues?.length} onChange={(inputEvent) => setIncludeRunOfShow(inputEvent.target.checked)} /><FileText className="mt-0.5 size-4" /><span><span className="block text-sm font-medium">Run of show PDF</span><span data-numeric className="block text-xs text-muted-foreground">{cues?.length ?? 0} cue{cues?.length === 1 ? "" : "s"}</span></span></label>
+            <label className="flex items-start gap-3 rounded-lg border border-hairline p-3"><input className="mt-1 size-4 accent-[hsl(var(--primary))]" type="checkbox" checked={includeRunOfShow} disabled={!cues?.length} onChange={(inputEvent) => setIncludeRunOfShow(inputEvent.target.checked)} /><FileText className="mt-0.5 size-4" /><span><span className="block text-sm font-medium">Run of show PDF</span><span data-numeric className="block text-xs text-muted-foreground">{cues?.length ?? 0} cue{cues?.length === 1 ? "" : "s"}. Includes internal notes and names. Select only if you intend to share them.</span></span></label>
             <div className="rounded-lg border border-hairline">
               <div className="flex items-center gap-2 border-b border-hairline px-3 py-2"><LayoutGrid className="size-4" /><span className="text-sm font-medium">Floorplan PDF</span><span className="ml-auto text-xs text-muted-foreground">{selectedFloorplanIds.length} room{selectedFloorplanIds.length === 1 ? "" : "s"}</span></div>
               {(floorplans ?? []).map((plan) => <label key={plan.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-sunken"><input className="size-4 accent-[hsl(var(--primary))]" type="checkbox" checked={selectedFloorplanIds.includes(plan.id)} onChange={() => toggleFloorplan(plan.id)} /><span className="truncate text-sm">{plan.name}</span><span data-numeric className="ml-auto text-xs text-muted-foreground">{plan.items.length} objects</span></label>)}
