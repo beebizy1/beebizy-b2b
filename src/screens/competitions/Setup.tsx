@@ -19,6 +19,8 @@ import { Field, Toggle, DraftBar, ExternalLink, inputClass } from "./Fields";
 import { dateInput, dateValue } from "./helpers";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
+export type SetupTab =
+  "Basics" | "Schedule" | "Rubrics" | "Instructions" | "Questions";
 export default function Setup({
   snapshot,
   refetch,
@@ -26,7 +28,7 @@ export default function Setup({
 }: {
   snapshot: CompetitionSnapshot;
   refetch: () => void;
-  initialTab?: "Basics" | "Schedule";
+  initialTab?: SetupTab;
 }) {
   const adapter = useData(),
     p = snapshot.program;
@@ -143,7 +145,7 @@ export default function Setup({
                             });
                             edit.setDocument(merged);
                             setMaterialsError("");
-                            setTab("Rubrics");
+                            setTab(merged.season ? "Schedule" : "Rubrics");
                           } catch (error) {
                             setMaterialsError(competitionErrorMessage(error));
                           }

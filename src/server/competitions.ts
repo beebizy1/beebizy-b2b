@@ -38,6 +38,8 @@ import {
   awardSchema,
   roundSchema,
   newCompetition,
+  nextPlanProgress,
+  planChecklistSchema,
   emptyEntry,
   emptyAward,
   isWindowOpen,
@@ -90,6 +92,37 @@ export async function createCompetition(ctx: RequestContext, title: unknown) {
     .returning();
   return program(row);
 }
+// Checklist edits must not invalidate approved automation or conflict with a schedule edit.
+export async function saveCompetitionPlan(
+  ctx: RequestContext,
+  programId: string,
+  raw: unknown,
+) {
+  const input = z
+    .object({ revision, document: planChecklistSchema })
+    .strict()
+    .parse(raw);
+  const current = await competition(ctx, programId);
+  const previous = current.config.planProgress;
+  if ((previous?.revision ?? 1) !== input.revision)
+    error("The team updated this plan. Review the saved version.", 409);
+  const next = nextPlanProgress(previous, input.document);
+  const [row] = await db
+    .update(programs)
+    .set({
+      config: sql`jsonb_set(${programs.config},'{planProgress}',${JSON.stringify(next)}::jsonb)`,
+    })
+    .where(
+      and(
+        eq(programs.workspaceId, ctx.workspaceId),
+        eq(programs.id, programId),
+        sql`coalesce((${programs.config}->'planProgress'->>'revision')::int,1)=${input.revision}`,
+      ),
+    )
+    .returning({ id: programs.id });
+  if (!row) error("The team updated this plan. Review the saved version.", 409);
+  return next;
+}
 export async function saveCompetition(
   ctx: RequestContext,
   programId: string,
@@ -130,7 +163,11 @@ export async function saveCompetition(
   const [row] = await db
     .update(programs)
     .set({
-      config: input.config,
+      // Concurrent plan updates have their own revision. Settings may only replace settings.
+      config: sql`(${JSON.stringify(input.config)}::jsonb - 'planProgress') ||
+        case when ${programs.config} ? 'planProgress'
+        then jsonb_build_object('planProgress',${programs.config}->'planProgress')
+        else '{}'::jsonb end`,
       revision: input.revision + 1,
       updatedAt: new Date(),
       history: competitionHistory([

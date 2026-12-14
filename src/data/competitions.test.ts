@@ -52,6 +52,39 @@ async function applicant(
   return { e, grant };
 }
 describe("competition program workflow", () => {
+  it("shares plan progress without invalidating settings or leaking work to founders", async () => {
+    const p = await ready();
+    const first = await repo.savePlan(p.id, 1, ["questions", "criteria"]);
+    expect((await repo.get(p.id)).program.revision).toBe(p.revision);
+    await expect(repo.savePlan(p.id, 1, ["roster"])).rejects.toThrow(/updated/);
+    const settings = await repo.save(p.id, p.revision, {
+      ...p.config,
+      season: 2027,
+    });
+    expect(settings.config.planProgress).toEqual(first);
+    const next = await repo.savePlan(p.id, first.revision, ["criteria"]);
+    expect(next.history[0].document).toEqual(["questions", "criteria"]);
+    const fresh = await repo.get(p.id);
+    expect(fresh.program.config.planProgress).toEqual(next);
+    expect(competitionConfigRecoverySchema.parse(fresh.program.config)).toEqual(
+      fresh.program.config,
+    );
+    expect((await repo.publicProgram(p.publicToken)).config).not.toHaveProperty(
+      "planProgress",
+    );
+    expect(
+      (await repo.get((await ready()).id)).program.config.planProgress,
+    ).toBeUndefined();
+  });
+  it("derives the results date only from a scheduled live start", () => {
+    const config = newCompetition("Spring 2027");
+    const results = () =>
+      competitionMilestones(config).find((m) => m.label.startsWith("Results"))
+        ?.at;
+    expect(results()).toBe("");
+    config.liveStartsAt = "2027-05-19T23:00:00.000Z";
+    expect(results()).toBe("2027-05-12T23:00:00.000Z");
+  });
   it("requires approved track materials and uses the correct live rubric for each SCU finalist", async () => {
     const p = await ready();
     const virtualRubric = p.config.virtualRubric;

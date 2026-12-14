@@ -51,6 +51,44 @@ export const questionSchema = z
   .strict();
 const uniqueIds = (items: { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
+export const planChecklistSchema = z
+  .array(z.string().regex(/^[a-z-]{1,50}$/))
+  .max(60)
+  .refine((keys) => new Set(keys).size === keys.length);
+const planVersion = z
+  .object({
+    revision: z.number().int().positive(),
+    document: planChecklistSchema,
+    savedAt: z.string().datetime(),
+  })
+  .strict();
+const planProgressSchema = planVersion.extend({
+  history: z.array(planVersion).max(10),
+});
+export type PlanProgress = z.infer<typeof planProgressSchema>;
+
+export function nextPlanProgress(
+  previous: PlanProgress | undefined,
+  document: string[],
+): PlanProgress {
+  const history = previous
+    ? competitionHistory([
+        {
+          document: previous.document,
+          revision: previous.revision,
+          savedAt: previous.savedAt,
+        },
+        ...previous.history,
+      ])
+    : [];
+  return {
+    revision: (previous?.revision ?? 1) + 1,
+    document: planChecklistSchema.parse(document),
+    savedAt: new Date().toISOString(),
+    history,
+  };
+}
+
 export const competitionConfigSchema = z
   .object({
     title: text(200).min(1),
@@ -71,6 +109,8 @@ export const competitionConfigSchema = z
     liveStartsAt: stamp,
     liveEndsAt: stamp,
     published: z.boolean(),
+    season: z.literal(2027).optional(),
+    planProgress: planProgressSchema.optional(),
     confirmationsEnabled: z.boolean(),
     questions: z
       .array(questionSchema)
@@ -152,12 +192,23 @@ export const competitionConfigSchema = z
 export const competitionMaterialsSchema = competitionConfigSchema
   .innerType()
   .pick({
+    season: true,
     questions: true,
     virtualRubric: true,
     liveRubric: true,
     highSchoolLiveRubric: true,
     founderInstructions: true,
     organization: true,
+  })
+  .extend({
+    opensAt: stamp.optional(),
+    closesAt: stamp.optional(),
+    virtualStartsAt: stamp.optional(),
+    virtualEndsAt: stamp.optional(),
+    timeZone: z.string().optional(),
+    confirmationMessage: text().optional(),
+    judgeInstructions: text(12000).optional(),
+    description: text().optional(),
   })
   .strict();
 export type CompetitionConfig = z.infer<typeof competitionConfigSchema>;
@@ -439,6 +490,11 @@ export interface CompetitionRepository {
   runAutomation(
     id: string,
   ): Promise<import("./competitionAutomation").AutomationRecord>;
+  savePlan(
+    id: string,
+    revision: number,
+    document: string[],
+  ): Promise<PlanProgress>;
   list(): Promise<CompetitionProgram[]>;
   create(title: string): Promise<CompetitionProgram>;
   get(

@@ -821,6 +821,7 @@ async function handleAuthed(
   switch (resource) {
     case "conferences": return authenticatedConferenceRequest(ctx,segments,method,request,body);
     case "competitions": {
+      if (a && b === "plan" && !c && method === "PUT") return json(await competitions.saveCompetitionPlan(ctx, a, body));
       if(a&&b==="automation"){
         if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));
         if(!c&&method==="PUT")return json(await competitionAutomation.saveCompetitionAutomation(ctx,a,body));

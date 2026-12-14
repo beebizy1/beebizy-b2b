@@ -16,6 +16,7 @@ import {
   awardSchema,
   decisionSchema,
   newCompetition,
+  nextPlanProgress,
   emptyEntry,
   emptyAward,
   entryMissing,
@@ -418,6 +419,15 @@ export const memoryCompetitions: CompetitionRepository = {
           : offset + result.length,
     });
   },
+  async savePlan(id, revision, document) {
+    const { program } = snap(id);
+    if ((program.config.planProgress?.revision ?? 1) !== revision)
+      fail("The team updated this plan. Review the saved version.", "conflict");
+    const progress = nextPlanProgress(program.config.planProgress, document);
+    program.config.planProgress = clone(progress);
+    persist();
+    return clone(progress);
+  },
   async save(id, revision, raw) {
     const s = snap(id),
       config = competitionConfigSchema.parse(raw);
@@ -445,6 +455,7 @@ export const memoryCompetitions: CompetitionRepository = {
       },
       ...s.program.history,
     ]);
+    config.planProgress = s.program.config.planProgress;
     s.program.config = clone(config);
     s.program.revision++;
     s.program.updatedAt = now();
