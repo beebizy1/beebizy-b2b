@@ -7,6 +7,8 @@ import {
   entryDocumentRecoverySchema,
   entryDocumentSchema,
   reviewScore,
+  scuTrackQuestion,
+  scuTracks,
   previewReviewScore,
   sameCompetitionRubric,
   competitionCsv,
@@ -48,6 +50,108 @@ async function applicant(
   return { e, grant };
 }
 describe("competition program workflow", () => {
+  it("requires approved track materials and uses the correct live rubric for each SCU finalist", async () => {
+    const p = await ready();
+    const virtualRubric = p.config.virtualRubric;
+    const highSchoolLiveRubric = [
+      {
+        id: "hs-test",
+        label: "Test school criterion",
+        description: "",
+        weight: 1,
+      },
+    ];
+    const liveRubric = [
+      {
+        id: "other-test",
+        label: "Test university criterion",
+        description: "",
+        weight: 1,
+      },
+    ];
+    const config = {
+      ...p.config,
+      virtualRubric,
+      liveRubric,
+      highSchoolLiveRubric,
+      questions: [
+        { id: scuTrackQuestion, label: "Applicant track", required: true },
+        ...p.config.questions,
+      ],
+    };
+    expect(
+      competitionConfigSchema.safeParse({ ...config, highSchoolLiveRubric: [] })
+        .success,
+    ).toBe(false);
+    expect(
+      competitionConfigSchema.safeParse({
+        ...config,
+        virtualRubric: virtualRubric.map((c) => ({ ...c, weight: 0 })),
+      }).success,
+    ).toBe(false);
+    const saved = await repo.save(p.id, p.revision, config);
+    const judge = await repo.addJudge(p.id, {
+      name: "Test judge",
+      email: "panel@example.invalid",
+      rounds: ["live"],
+      conflicts: [],
+    });
+    for (const [i, track] of scuTracks.entries()) {
+      const grant = await repo.start(
+        p.publicToken,
+        "Test founder",
+        `track-${i}@example.invalid`,
+      );
+      let entry = (await repo.founder(grant.id, grant.access)).entry;
+      const answers = Object.fromEntries(
+        config.questions.map((q) => [
+          q.id,
+          q.id === scuTrackQuestion ? track : "Test answer",
+        ]),
+      );
+      entry = await repo.saveEntry(entry.id, grant.access, entry.revision, {
+        ...entry.document,
+        venture: "Test venture",
+        answers,
+      });
+      await expect(
+        repo.submitEntry(entry.id, grant.access, entry.revision),
+      ).rejects.toThrow(/video/i);
+      entry = await repo.saveEntry(entry.id, grant.access, entry.revision, {
+        ...entry.document,
+        videoUrl: "https://example.invalid/video",
+        deckUrl: "https://example.invalid/deck",
+      });
+      entry = await repo.submitEntry(entry.id, grant.access, entry.revision);
+      await repo.updateEntry(p.id, entry.id, {
+        revision: entry.revision,
+        decision: "finalist",
+      });
+      const assigned = await repo.assign(p.id, entry.id, judge.id, "live");
+      const expected =
+        track === "High School" ? highSchoolLiveRubric : liveRubric;
+      expect(assigned.rubric).toEqual(expected);
+      const scored = await repo.saveReview(
+        judge.id,
+        judge.access,
+        assigned.id,
+        assigned.revision,
+        {
+          ...assigned.document,
+          scores: { [expected[0].id]: 4 },
+          feedback: "Test feedback",
+        },
+        true,
+      );
+      expect(reviewScore(scored)).toBe(80);
+    }
+    await expect(
+      repo.save(p.id, saved.revision, {
+        ...config,
+        highSchoolLiveRubric: liveRubric,
+      }),
+    ).rejects.toThrow(/locked/);
+  });
   it("previews a complete draft score without counting it as a submitted result", () => {
     const rubric = newCompetition("Preview QA").virtualRubric;
     const scores = Object.fromEntries(

@@ -44,7 +44,8 @@ import {
   rubricFor,
   competitionHistory,
   sameCompetitionQuestions,
-  sameCompetitionRubric,
+  sameRoundRubrics,
+  scuTrackQuestion,
   type CompetitionEntry,
   type CompetitionReview,
 } from "../data/competitions.ts";
@@ -119,10 +120,7 @@ export async function saveCompetition(
   for (const round of ["virtual", "live"] as const)
     if (
       activeReviews.some((r) => r.round === round) &&
-      !sameCompetitionRubric(
-        rubricFor(current.config, round),
-        rubricFor(input.config, round),
-      )
+      !sameRoundRubrics(current.config, input.config, round)
     )
       error(
         "This round's rubric is locked because pitches have been assigned.",
@@ -154,16 +152,10 @@ export async function saveCompetition(
         )
           ? []
           : [eq(programs.questionsLocked, false)]),
-        ...(sameCompetitionRubric(
-          current.config.virtualRubric,
-          input.config.virtualRubric,
-        )
+        ...(sameRoundRubrics(current.config, input.config, "virtual")
           ? []
           : [eq(programs.virtualRubricLocked, false)]),
-        ...(sameCompetitionRubric(
-          current.config.liveRubric,
-          input.config.liveRubric,
-        )
+        ...(sameRoundRubrics(current.config, input.config, "live")
           ? []
           : [eq(programs.liveRubricLocked, false)]),
       ),
@@ -516,7 +508,7 @@ export async function assignCompetitionReview(
     .parse(raw);
   if (authority && authority.programId !== programId)
     error("The workflow does not belong to this competition.", 403);
-  await competition(ctx, programId);
+  const program = await competition(ctx, programId);
   const [e] = await db
     .select()
     .from(entries)
@@ -543,10 +535,19 @@ export async function assignCompetitionReview(
     error("Choose an eligible judge without a conflict and a submitted pitch.");
   if (input.round === "live" && !["finalist", "winner"].includes(e.decision))
     error("Only approved finalists can enter live judging.");
+  const rubric = rubricFor(
+    program.config,
+    input.round,
+    e.document.answers[scuTrackQuestion],
+  );
+  if (!rubric.length || rubric.some((c) => c.weight <= 0))
+    error(
+      "Complete the official scorecard and scoring weights for this track before assigning a judge.",
+    );
   await db.execute(sql`with locked as (
-  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and workspace_id=${ctx.workspaceId} and ${authority ? automationAuthoritySql(authority) : sql`true`} returning id,config
+  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and revision=${program.revision} and workspace_id=${ctx.workspaceId} and ${authority ? automationAuthoritySql(authority) : sql`true`} returning id,config
  ) insert into competition_reviews(id,program_id,entry_id,judge_id,round,rubric,document)
- select ${id()},locked.id,e.id,j.id,${input.round},locked.config->${input.round === "virtual" ? "virtualRubric" : "liveRubric"},${JSON.stringify({ scores: {}, feedback: "", privateNotes: "", conflict: false })}::jsonb
+ select ${id()},locked.id,e.id,j.id,${input.round},${JSON.stringify(rubric)}::jsonb,${JSON.stringify({ scores: {}, feedback: "", privateNotes: "", conflict: false })}::jsonb
  from locked join competition_entries e on e.program_id=locked.id and e.id=${input.entryId}
  join competition_judges j on j.program_id=locked.id and j.id=${input.judgeId}
  where e.submitted_at is not null and j.active=true and j.rounds ? ${input.round} and not(j.conflicts ? e.id) and lower(j.email)<>lower(e.email)

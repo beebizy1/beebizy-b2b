@@ -10,7 +10,7 @@ import {
   savePrivateEditorDraft,
 } from "../src/server/organizations.ts";
 import { operatorDrafts } from "../src/server/schema.ts";
-import { reviewScore } from "../src/data/competitions.ts";
+import { reviewScore, scuTrackQuestion } from "../src/data/competitions.ts";
 import type { RequestContext } from "../src/server/auth.ts";
 
 if (process.env.RESEND_API_KEY || process.env.OPENAI_PITCH_USAGE_ENABLED)
@@ -96,6 +96,18 @@ try {
     revision: p.revision,
     config: {
       ...p.config,
+      questions: [
+        { id: scuTrackQuestion, label: "Applicant track", required: true },
+        ...p.config.questions,
+      ],
+      highSchoolLiveRubric: [
+        {
+          id: "school-qa",
+          label: "Synthetic school-only criterion",
+          description: "",
+          weight: 1,
+        },
+      ],
       published: true,
       opensAt: start,
       closesAt: end,
@@ -125,7 +137,9 @@ try {
     answers: Object.fromEntries(
       p.config.questions.map((q) => [
         q.id,
-        "Complete synthetic answer for SQL verification.",
+        q.id === scuTrackQuestion
+          ? "High School"
+          : "Complete synthetic answer for SQL verification.",
       ]),
     ),
     videoUrl: "https://example.com/pitch",
@@ -390,6 +404,15 @@ try {
     round: "live",
   });
   assert.equal(live.round, "live");
+  assert.deepEqual(live.rubric, p.config.highSchoolLiveRubric);
+  await assert.rejects(
+    () =>
+      api.saveCompetition(ctx, p.id, {
+        revision: p.revision,
+        config: { ...p.config, highSchoolLiveRubric: p.config.liveRubric },
+      }),
+    { status: 409 },
+  );
   const closed = await api.getCompetition(ctx, p.id);
   await api.saveCompetition(ctx, p.id, {
     revision: closed.program.revision,

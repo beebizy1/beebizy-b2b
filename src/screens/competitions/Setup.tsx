@@ -6,8 +6,11 @@ import { useCompetitionDraft } from "@/hooks/useCompetitionDraft";
 import {
   competitionConfigRecoverySchema,
   competitionConfigSchema,
+  competitionMaterialsSchema,
   competitionErrorMessage,
   competitionMilestones,
+  scuTrackQuestion,
+  scuTracks,
   type CompetitionConfig,
   type CompetitionSnapshot,
 } from "@/data/competitions";
@@ -27,6 +30,7 @@ export default function Setup({
   const adapter = useData(),
     p = snapshot.program;
   const [tab, setTab] = useState<string>(initialTab);
+  const [materialsError, setMaterialsError] = useState("");
   const [copied, setCopied] = useState(false);
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [publicationError, setPublicationError] = useState("");
@@ -109,6 +113,48 @@ export default function Setup({
           <div className="space-y-5 p-5">
             {tab === "Basics" ? (
               <>
+                {p.revision === 1 &&
+                  !c.published &&
+                  !snapshot.entrySummaries.length && (
+                    <label className="block space-y-2 text-sm font-semibold">
+                      Import questions and scorecards
+                      <span className="block font-normal text-muted-foreground">
+                        Choose a competition materials JSON file to replace the
+                        starter questions and rubrics in this new draft.
+                      </span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={async (event) => {
+                          const file = event.currentTarget.files?.[0];
+                          if (!file) return;
+                          try {
+                            if (file.size > 500000)
+                              throw new Error(
+                                "Choose a file smaller than 500 KB.",
+                              );
+                            const materials = competitionMaterialsSchema.parse(
+                              JSON.parse(await file.text()),
+                            );
+                            const merged = competitionConfigSchema.parse({
+                              ...edit.current().document,
+                              ...materials,
+                            });
+                            edit.setDocument(merged);
+                            setMaterialsError("");
+                            setTab("Rubrics");
+                          } catch (error) {
+                            setMaterialsError(competitionErrorMessage(error));
+                          }
+                        }}
+                      />
+                      {materialsError && (
+                        <span className="block text-destructive" role="alert">
+                          {materialsError}
+                        </span>
+                      )}
+                    </label>
+                  )}
                 <Field
                   label="Competition name"
                   value={c.title}
@@ -214,55 +260,62 @@ export default function Setup({
                   Questions lock after the first application so founders see a
                   consistent form.
                 </p>
-                {c.questions.map((q, i) => (
-                  <div
-                    key={q.id}
-                    className="space-y-3 rounded-xl border border-hairline p-4"
-                  >
-                    <Field
-                      label={`Question ${i + 1}`}
-                      value={q.label}
-                      disabled={snapshot.entrySummaries.length > 0}
-                      onChange={(v) =>
-                        set(
-                          "questions",
-                          c.questions.map((x) =>
-                            x.id === q.id ? { ...x, label: v } : x,
-                          ),
-                        )
-                      }
-                    />
-                    <Toggle
-                      label="Required answer"
-                      checked={q.required}
-                      disabled={snapshot.entrySummaries.length > 0}
-                      onChange={(v) =>
-                        set(
-                          "questions",
-                          c.questions.map((x) =>
-                            x.id === q.id ? { ...x, required: v } : x,
-                          ),
-                        )
-                      }
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={
-                        snapshot.entrySummaries.length > 0 ||
-                        c.questions.length === 1
-                      }
-                      onClick={() =>
-                        set(
-                          "questions",
-                          c.questions.filter((x) => x.id !== q.id),
-                        )
-                      }
+                {c.questions.map((q, i) =>
+                  q.id === scuTrackQuestion ? (
+                    <div key={q.id} className="space-y-1 rounded-xl border p-4">
+                      <h3 className="font-semibold">{q.label}</h3>
+                      <p className="text-sm">{scuTracks.join(" · ")}</p>
+                    </div>
+                  ) : (
+                    <div
+                      key={q.id}
+                      className="space-y-3 rounded-xl border border-hairline p-4"
                     >
-                      Remove question
-                    </Button>
-                  </div>
-                ))}
+                      <Field
+                        label={`Question ${i + 1}`}
+                        value={q.label}
+                        disabled={snapshot.entrySummaries.length > 0}
+                        onChange={(v) =>
+                          set(
+                            "questions",
+                            c.questions.map((x) =>
+                              x.id === q.id ? { ...x, label: v } : x,
+                            ),
+                          )
+                        }
+                      />
+                      <Toggle
+                        label="Required answer"
+                        checked={q.required}
+                        disabled={snapshot.entrySummaries.length > 0}
+                        onChange={(v) =>
+                          set(
+                            "questions",
+                            c.questions.map((x) =>
+                              x.id === q.id ? { ...x, required: v } : x,
+                            ),
+                          )
+                        }
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={
+                          snapshot.entrySummaries.length > 0 ||
+                          c.questions.length === 1
+                        }
+                        onClick={() =>
+                          set(
+                            "questions",
+                            c.questions.filter((x) => x.id !== q.id),
+                          )
+                        }
+                      >
+                        Remove question
+                      </Button>
+                    </div>
+                  ),
+                )}
                 <Button
                   variant="outline"
                   disabled={snapshot.entrySummaries.length > 0}
@@ -282,21 +335,46 @@ export default function Setup({
               </>
             ) : tab === "Rubrics" ? (
               <>
-                {(["virtual", "live"] as const).map((round) => {
-                  const key =
-                      round === "virtual" ? "virtualRubric" : "liveRubric",
-                    rubric = c[key],
-                    locked = snapshot.reviews.some((r) => r.round === round);
+                {(
+                  [
+                    "virtualRubric",
+                    "liveRubric",
+                    "highSchoolLiveRubric",
+                  ] as const
+                ).map((key) => {
+                  const rubric = c[key];
+                  if (!rubric) return null;
+                  const round = key === "virtualRubric" ? "virtual" : "live";
+                  const title =
+                    key === "highSchoolLiveRubric"
+                      ? "High-school live"
+                      : key === "liveRubric" && c.highSchoolLiveRubric
+                        ? "Non-high-school live"
+                        : round;
+                  const locked = snapshot.reviews.some(
+                    (r) => r.round === round,
+                  );
                   return (
-                    <div key={round} className="space-y-4">
+                    <div key={key} className="space-y-4">
                       <h3 className="text-base font-bold capitalize">
-                        {round} judging rubric {locked ? "(locked)" : ""}
+                        {title} judging rubric {locked ? "(locked)" : ""}
                       </h3>
                       <p className="text-xs text-muted-foreground">
                         Judges score each item from 1 to 5. Weights determine
                         its share of the total. Rubrics lock when assignments
                         start.
                       </p>
+                      {!rubric.length && (
+                        <p>
+                          Enter the criteria from the official{" "}
+                          {title.toLowerCase()} scorecard.
+                        </p>
+                      )}
+                      {rubric.some((r) => r.weight === 0) && (
+                        <p role="status">
+                          Enter the approved weights before scoring can begin.
+                        </p>
+                      )}
                       {rubric.map((r, i) => (
                         <div
                           key={r.id}
@@ -373,7 +451,7 @@ export default function Setup({
                               id: crypto.randomUUID(),
                               label: "New criterion",
                               description: "",
-                              weight: 25,
+                              weight: c.highSchoolLiveRubric ? 0 : 25,
                             },
                           ])
                         }

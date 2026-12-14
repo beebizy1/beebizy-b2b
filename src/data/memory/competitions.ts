@@ -23,7 +23,8 @@ import {
   competitionReviewSummary,
   competitionHistory,
   sameCompetitionQuestions,
-  sameCompetitionRubric,
+  sameRoundRubrics,
+  scuTrackQuestion,
   isWindowOpen,
   type CompetitionRepository,
   type CompetitionEntry,
@@ -221,12 +222,10 @@ export const memoryCompetitions: CompetitionRepository = {
     )
       fail("Choose active judges before enabling the workflow.");
     const c = s.program.config;
-    if (
-      !(
-        (c.virtualStartsAt && c.virtualEndsAt) ||
-        (c.liveStartsAt && c.liveEndsAt)
-      )
-    )
+    if (!(
+      (c.virtualStartsAt && c.virtualEndsAt) ||
+      (c.liveStartsAt && c.liveEndsAt)
+    ))
       fail("Set at least one judging window first.");
     if (!r.document.autoAssign && r.document.reminderMode === "off")
       fail("Choose a workflow rule first.");
@@ -434,10 +433,7 @@ export const memoryCompetitions: CompetitionRepository = {
     for (const round of ["virtual", "live"] as const)
       if (
         s.reviews.some((r) => r.round === round) &&
-        !sameCompetitionRubric(
-          rubricFor(s.program.config, round),
-          rubricFor(config, round),
-        )
+        !sameRoundRubrics(s.program.config, config, round)
       )
         fail("This rubric is locked after assignments.", "conflict");
     s.program.history = competitionHistory([
@@ -650,13 +646,22 @@ export const memoryCompetitions: CompetitionRepository = {
     if (existing?.submittedAt && existing.document.conflict)
       fail("This judge reported a conflict. Choose another judge.", "conflict");
     if (existing) return clone(existing);
+    const rubric = rubricFor(
+      s.program.config,
+      round,
+      e.document.answers[scuTrackQuestion],
+    );
+    if (!rubric.length || rubric.some((c) => c.weight <= 0))
+      fail(
+        "Complete the official scorecard and scoring weights for this track before assigning a judge.",
+      );
     const r: CompetitionReview = {
       id: crypto.randomUUID(),
       programId: id,
       entryId,
       judgeId,
       round,
-      rubric: clone(rubricFor(s.program.config, round)),
+      rubric: clone(rubric),
       document: { scores: {}, feedback: "", privateNotes: "", conflict: false },
       revision: 1,
       submittedAt: null,
