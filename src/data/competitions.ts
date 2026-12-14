@@ -38,6 +38,7 @@ export const criterionSchema = z
     label: text(180).min(1),
     description: text(1000),
     weight: z.number().int().min(0).max(100),
+    minimum: z.literal(0).optional(),
   })
   .strict();
 export type Criterion = z.infer<typeof criterionSchema>;
@@ -289,7 +290,7 @@ export interface CompetitionJudge {
 }
 export const reviewDocumentSchema = z
   .object({
-    scores: z.record(z.number().int().min(1).max(5)),
+    scores: z.record(z.number().int().min(0).max(5)),
     feedback: text(8000),
     privateNotes: text(8000),
     conflict: z.boolean(),
@@ -616,7 +617,7 @@ export function newCompetition(title: string): CompetitionConfig {
     founderInstructions:
       "Tell us about your venture, answer each question, and add links to your pitch video and deck. Review everything before submitting.",
     judgeInstructions:
-      "Review your assigned pitches independently. Score each criterion from 1 to 5 and share constructive feedback. Declare a conflict before reviewing a team you cannot assess independently.",
+      "Review your assigned pitches independently. Use the scoring scale on each criterion and share constructive feedback. Declare a conflict before reviewing a team you cannot assess independently.",
     liveAgenda: "",
     confirmationMessage:
       "Thank you for submitting your pitch. The team will review your application and share next steps here.",
@@ -672,7 +673,7 @@ export function previewReviewScore(review: Scorecard): number | null {
     review.rubric.some(
       (c) =>
         !Number.isInteger(review.document.scores[c.id]) ||
-        review.document.scores[c.id] < 1 ||
+        review.document.scores[c.id] < (c.minimum ?? 1) ||
         review.document.scores[c.id] > 5,
     )
   )
@@ -689,6 +690,46 @@ export function previewReviewScore(review: Scorecard): number | null {
         weight,
     ) / 100
   );
+}
+export const cioccaScoreLabels = [
+  "Missing",
+  "Poor",
+  "Average",
+  "Good",
+  "Very good",
+  "Excellent",
+];
+
+export function scorecardTotal(review: Scorecard): string | null {
+  const percent = previewReviewScore(review);
+  if (percent === null) return null;
+  if (
+    review.rubric.every(
+      (c) => c.minimum === 0 && c.weight === review.rubric[0].weight,
+    )
+  ) {
+    const points = review.rubric.reduce(
+      (sum, criterion) => sum + review.document.scores[criterion.id],
+      0,
+    );
+    return `${points} / ${5 * review.rubric.length}`;
+  }
+  return `${percent.toFixed(1)} / 100`;
+}
+
+export function validEnteredScores(
+  rubric: Criterion[],
+  scores: Record<string, number>,
+) {
+  return Object.entries(scores).every(([id, value]) => {
+    const criterion = rubric.find((c) => c.id === id);
+    return (
+      criterion &&
+      Number.isInteger(value) &&
+      value >= (criterion.minimum ?? 1) &&
+      value <= 5
+    );
+  });
 }
 export function reviewScore(
   review: Scorecard & Pick<CompetitionReview, "submittedAt">,
@@ -837,8 +878,12 @@ export function sameCompetitionQuestions(
 }
 export function sameCompetitionRubric(a: Criterion[], b: Criterion[]) {
   return (
-    JSON.stringify(a.map((c) => [c.id, c.label, c.description, c.weight])) ===
-    JSON.stringify(b.map((c) => [c.id, c.label, c.description, c.weight]))
+    JSON.stringify(
+      a.map((c) => [c.id, c.label, c.description, c.weight, c.minimum]),
+    ) ===
+    JSON.stringify(
+      b.map((c) => [c.id, c.label, c.description, c.weight, c.minimum]),
+    )
   );
 }
 

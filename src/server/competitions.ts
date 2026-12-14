@@ -32,6 +32,7 @@ import {
   competitionConfigSchema,
   entryDocumentSchema,
   reviewDocumentSchema,
+  validEnteredScores,
   judgeDraftSchema,
   decisionSchema,
   awardSchema,
@@ -675,10 +676,12 @@ export async function saveCompetitionReview(
     ends = r.round === "virtual" ? p.config.virtualEndsAt : p.config.liveEndsAt;
   if (!isWindowOpen(starts, ends))
     error("This review window is not open. Contact the organizer.", 409);
+  if (!validEnteredScores(r.rubric, input.document.scores))
+    error("Choose a score within the range shown for each criterion.");
   if (
     input.submit &&
     !input.document.conflict &&
-    (r.rubric.some((c) => !input.document.scores[c.id]) ||
+    (r.rubric.some((c) => input.document.scores[c.id] === undefined) ||
       !input.document.feedback.trim())
   )
     error("Score every criterion and add feedback before submitting.");

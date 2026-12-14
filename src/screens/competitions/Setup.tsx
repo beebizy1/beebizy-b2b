@@ -7,6 +7,7 @@ import {
   competitionConfigRecoverySchema,
   competitionConfigSchema,
   competitionMaterialsSchema,
+  criterionSchema,
   competitionErrorMessage,
   competitionMilestones,
   scuTrackQuestion,
@@ -335,6 +336,7 @@ export default function Setup({
               </>
             ) : tab === "Rubrics" ? (
               <>
+                {materialsError && <p role="alert">{materialsError}</p>}
                 {(
                   [
                     "virtualRubric",
@@ -360,15 +362,46 @@ export default function Setup({
                         {title} judging rubric {locked ? "(locked)" : ""}
                       </h3>
                       <p className="text-xs text-muted-foreground">
-                        Judges score each item from 1 to 5. Weights determine
-                        its share of the total. Rubrics lock when assignments
-                        start.
+                        Judges score each item from{" "}
+                        {rubric.some((r) => r.minimum === 0) ? "0" : "1"} to 5.
+                        Weights determine its share of the total. Rubrics lock
+                        when assignments start.
                       </p>
                       {!rubric.length && (
-                        <p>
-                          Enter the criteria from the official{" "}
-                          {title.toLowerCase()} scorecard.
-                        </p>
+                        <label className="block space-y-2 text-sm font-semibold">
+                          Import the {title.toLowerCase()} scorecard
+                          <input
+                            className="block"
+                            disabled={locked}
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={async (event) => {
+                              const file = event.currentTarget.files?.[0];
+                              if (!file) return;
+                              try {
+                                if (file.size > 500000)
+                                  throw new Error(
+                                    "Choose a file smaller than 500 KB.",
+                                  );
+                                const criteria = criterionSchema
+                                  .array()
+                                  .min(1)
+                                  .max(20)
+                                  .parse(JSON.parse(await file.text()));
+                                const next = competitionConfigSchema.parse({
+                                  ...edit.current().document,
+                                  [key]: criteria,
+                                });
+                                edit.setDocument(next);
+                                setMaterialsError("");
+                              } catch (error) {
+                                setMaterialsError(
+                                  competitionErrorMessage(error),
+                                );
+                              }
+                            }}
+                          />
+                        </label>
                       )}
                       {rubric.some((r) => r.weight === 0) && (
                         <p role="status">

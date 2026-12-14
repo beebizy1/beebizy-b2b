@@ -11,6 +11,7 @@ import {
   competitionConfigSchema,
   entryDocumentSchema,
   reviewDocumentSchema,
+  validEnteredScores,
   judgeDraftSchema,
   awardSchema,
   decisionSchema,
@@ -735,10 +736,12 @@ export const memoryCompetitions: CompetitionRepository = {
     )
       fail("The review window is not open.", "conflict");
     const document = reviewDocumentSchema.parse(raw);
+    if (!validEnteredScores(r.rubric, document.scores))
+      fail("Choose a score within the range shown for each criterion.");
     if (
       submit &&
       !document.conflict &&
-      (r.rubric.some((c) => !document.scores[c.id]) ||
+      (r.rubric.some((c) => document.scores[c.id] === undefined) ||
         !document.feedback.trim())
     )
       fail("Score every criterion and add feedback.");

@@ -10,6 +10,8 @@ import {
   scuTrackQuestion,
   scuTracks,
   previewReviewScore,
+  scorecardTotal,
+  validEnteredScores,
   sameCompetitionRubric,
   competitionCsv,
   competitionHistory,
@@ -151,6 +153,29 @@ describe("competition program workflow", () => {
         highSchoolLiveRubric: liveRubric,
       }),
     ).rejects.toThrow(/locked/);
+  });
+  it("counts an explicit Missing as zero and leaves unanswered printed scorecards incomplete", () => {
+    const rubric = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i),
+      label: "Criterion",
+      description: "",
+      weight: 1,
+      minimum: 0 as const,
+    }));
+    const scores = Object.fromEntries(rubric.map((c) => [c.id, 5]));
+    const card = { rubric, document: { scores, conflict: false } };
+    expect(scorecardTotal(card)).toBe("35 / 35");
+    scores["0"] = 0;
+    expect(scorecardTotal(card)).toBe("30 / 35");
+    expect(validEnteredScores(rubric, scores)).toBe(true);
+    expect(
+      validEnteredScores(
+        rubric.map((c) => ({ ...c, minimum: undefined })),
+        scores,
+      ),
+    ).toBe(false);
+    delete scores["0"];
+    expect(scorecardTotal(card)).toBeNull();
   });
   it("previews a complete draft score without counting it as a submitted result", () => {
     const rubric = newCompetition("Preview QA").virtualRubric;

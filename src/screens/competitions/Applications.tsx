@@ -8,7 +8,7 @@ import {
 } from "@/components/primitives";
 import {
   competitionRoundSummary,
-  reviewScore,
+  scorecardTotal,
   type CompetitionSnapshot,
   type CompetitionRound,
   type CompetitionEntry,
@@ -227,7 +227,7 @@ export default function Applications({
                     {r.document.conflict
                       ? "Conflict declared"
                       : r.submittedAt
-                        ? `${reviewScore(r) ?? "No"} / 100`
+                        ? (scorecardTotal(r) ?? "Incomplete scorecard")
                         : "Review incomplete"}
                   </p>
                   <p className="mt-2 whitespace-pre-wrap text-sm">

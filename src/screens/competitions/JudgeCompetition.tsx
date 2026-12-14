@@ -16,7 +16,8 @@ import { useData } from "@/data/provider";
 import { useCompetitionDraft } from "@/hooks/useCompetitionDraft";
 import {
   reviewDocumentSchema,
-  previewReviewScore,
+  scorecardTotal,
+  cioccaScoreLabels,
   isWindowOpen,
   type JudgeCompetitionPortal,
   type CompetitionReview,
@@ -204,8 +205,10 @@ function JudgeReviewEditor({
     adapter.kind === "memory",
   );
   const d = edit.document;
-  const score = previewReviewScore({ rubric: r.rubric, document: d });
-  const scored = r.rubric.filter((c) => d.scores[c.id]).length;
+  const score = scorecardTotal({ rubric: r.rubric, document: d });
+  const scored = r.rubric.filter((c) =>
+    Number.isInteger(d.scores[c.id]),
+  ).length;
   async function changeTab(next: "pitch" | "score") {
     setError("");
     setBusy(true);
@@ -334,7 +337,7 @@ function JudgeReviewEditor({
             <p className="text-sm font-semibold">
               {score === null
                 ? "Complete each criterion"
-                : `${submitted || r.submittedAt ? "Submitted" : "Draft"} score: ${score.toFixed(1)} / 100`}
+                : `${submitted || r.submittedAt ? "Submitted" : "Draft"} score: ${score}`}
             </p>
           </div>
           <Toggle
@@ -345,11 +348,20 @@ function JudgeReviewEditor({
           />
           {!d.conflict ? (
             <div>
+              {r.rubric.some((c) => c.minimum === 0) && (
+                <p className="my-4 text-sm">
+                  {cioccaScoreLabels
+                    .map((label, i) => `${i} · ${label}`)
+                    .join("  |  ")}
+                </p>
+              )}
               {r.rubric.map((c) => (
                 <div className="comp-score-row" key={c.id}>
                   <div className="comp-score-top">
                     <h3 id={`criterion-${r.id}-${c.id}`}>{c.label}</h3>
-                    <span>Weight {c.weight}</span>
+                    <span>
+                      {c.minimum === 0 ? "5 points" : `Weight ${c.weight}`}
+                    </span>
                   </div>
                   <p>{c.description}</p>
                   <fieldset
@@ -358,14 +370,17 @@ function JudgeReviewEditor({
                     aria-labelledby={`criterion-${r.id}-${c.id}`}
                   >
                     <legend className="sr-only">
-                      {c.label}: choose a score from 1 to 5
+                      {c.label}: choose a score from {c.minimum ?? 1} to 5
                     </legend>
-                    {[1, 2, 3, 4, 5].map((value) => (
+                    {(c.minimum === 0
+                      ? [0, 1, 2, 3, 4, 5]
+                      : [1, 2, 3, 4, 5]
+                    ).map((value) => (
                       <label className="comp-score-option" key={value}>
                         <input
                           type="radio"
                           name={`score-${r.id}-${c.id}`}
-                          aria-label={`${c.label}: ${value} of 5`}
+                          aria-label={`${c.label}: ${value} of 5 ${c.minimum === 0 ? cioccaScoreLabels[value] : ""}`.trim()}
                           checked={d.scores[c.id] === value}
                           disabled={locked}
                           onChange={() =>
