@@ -4,10 +4,39 @@ import {
   profileChange,
   reviseProfile,
   profilePath,
+  competitionInvitePath,
 } from "./pitchProfiles";
 import { createHttpAdapter } from "./http/adapter";
 afterEach(() => vi.unstubAllGlobals());
 describe("BuzzPitch participant accounts", () => {
+  const origin = "https://beebizy-studio-preview.vercel.app";
+  const token = "bc".repeat(32);
+  it.each(["judge", "startup"] as const)(
+    "opens the matching %s invitation without joining",
+    (role) => {
+      const path = profilePath(role, token);
+      expect(
+        competitionInvitePath(origin + path + "?signin=1#verify", role, origin),
+      ).toBe(path);
+      expect(
+        competitionInvitePath(" /pitch/" + token + "/ ", role, origin),
+      ).toBe(path);
+    },
+  );
+  it("rejects private, wrong-role, malformed and foreign links", () => {
+    for (const link of [
+      "/pitch/application/" + token,
+      "/pitch/judge/" + token,
+      "/buzzpitch/judge/" + token,
+      "/buzzpitch/startup/work/" + token,
+      "/pitch/short",
+      "//elsewhere.example/pitch/" + token,
+      "https://bad@",
+      "javascript:alert(1)",
+    ]) {
+      expect(competitionInvitePath(link, "startup", origin)).toBeNull();
+    }
+  });
   it("retains an unfinished revision privately and keeps the last confirmed profile", () => {
     const incomplete = emptyProfile();
     const draft = reviseProfile(incomplete, {

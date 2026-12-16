@@ -83,3 +83,24 @@ export function reviseProfile(
 export function profilePath(role: ProfileRole, token?: string) {
   return `/buzzpitch/${role}${token ? "/" + encodeURIComponent(token) : ""}`;
 }
+
+// Only accept public invitation links. Never redirect to a pasted destination
+// or carry through credentials, private grants, search params or fragments.
+export function competitionInvitePath(
+  input: string,
+  role: ProfileRole,
+  origin: string,
+) {
+  try {
+    const url = new URL(input.trim(), origin);
+    if (url.origin !== origin || url.username || url.password) return null;
+    const match =
+      /^\/(?:pitch|buzzpitch\/(startup|judge))\/([a-f0-9]{64})\/?$/.exec(
+        url.pathname,
+      );
+    if (!match || (match[1] && match[1] !== role)) return null;
+    return profilePath(role, match[2]);
+  } catch {
+    return null;
+  }
+}
