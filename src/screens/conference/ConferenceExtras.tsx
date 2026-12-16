@@ -9,8 +9,8 @@ import VenueMap from "./VenueMap";
 
 export default function ConferenceExtras({eventId,onSaved}:{eventId:string;onSaved:()=>Promise<void>}) {
   const adapter=useData(),repo=adapter.conferenceWorkflow.conference;
-  const content=useQuery({queryKey:['conference-extra-content',adapter.cacheScope,eventId],queryFn:()=>repo.content(eventId)});
-  return <section className="conf-live-updates"><h2>Attendee home page</h2><p>Add arrival instructions, local tips, Wi-Fi information and support details.</p><details className="conf-setup-optional"><summary>Home page, exhibitors and venue map</summary>{content.error?<p role="alert">{content.error instanceof Error?content.error.message:'Could not load event details.'}</p>:content.data?<ExtraEditor key={content.data.revision} eventId={eventId} initial={content.data} onSaved={async()=>{await onSaved();await content.refetch();}}/>:<p role="status">Loading event details…</p>}</details><Feedback eventId={eventId}/></section>;
+  const content=useQuery({queryKey:['conference-extra-content',adapter.cacheScope,eventId],queryFn:()=>repo.content(eventId),refetchOnMount:"always"});
+  return <section className="conf-live-updates"><h2>Attendee home page</h2><p>Add arrival instructions, local tips, Wi-Fi information and support details.</p><details className="conf-setup-optional"><summary>Home page, exhibitors and venue map</summary>{content.error?<p role="alert">{content.error instanceof Error?content.error.message:'Could not load event details.'}</p>:content.isFetchedAfterMount && content.data?<ExtraEditor key={content.data.revision} eventId={eventId} initial={content.data} onSaved={async()=>{await onSaved();await content.refetch();}}/>:<p role="status">Loading event details…</p>}</details><Feedback eventId={eventId}/></section>;
 }
 function ExtraEditor({eventId,initial,onSaved}:{eventId:string;initial:ConferenceContentRecord;onSaved:()=>Promise<void>}) {
   const adapter=useData(),repo=adapter.conferenceWorkflow.conference;
