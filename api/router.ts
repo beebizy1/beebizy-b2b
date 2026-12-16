@@ -327,7 +327,7 @@ async function handlePublic(segments: string[], method: string, request: Request
     const user=await requireVerifiedIdentity(request);
     const {profileHome,saveProfile,joinPitch}=await import("../src/server/pitchProfiles.ts");
     const role=segments[1];
-    if(!segments[2]&&method==="GET")return json(await profileHome(user,role,new URL(request.url).searchParams.get("program")??undefined));
+    if(!segments[2]&&method==="GET")return json(await profileHome(user,role));
     if(!segments[2]&&method==="PUT")return json(await saveProfile(user,role,await readBody(request)));
     if(segments[2]==="join"&&method==="POST")return json(await joinPitch(user,role,await readBody(request)));
     return notFound();

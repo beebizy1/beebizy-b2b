@@ -100,10 +100,7 @@ function AccountPage({ role, token, workId }: Props) {
   const path = "/buzzpitch/" + role;
   const home = useQuery({
     queryKey: ["pitch-account", user?.uid, role, program.data?.id],
-    queryFn: () =>
-      client.get<ProfileHome>(
-        path + (program.data ? "?program=" + program.data.id : ""),
-      ),
+    queryFn: () => client.get<ProfileHome>(path),
     enabled: !!user && !workId && (!token || !!program.data),
     retry: false,
     refetchInterval: 30000,
@@ -153,6 +150,7 @@ function AccountPage({ role, token, workId }: Props) {
     elements: {
       ...clerkAppearance.elements,
       headerSubtitle: "hidden",
+      footerActionLink: "!text-foreground !underline font-bold",
       rootBox: "max-w-full",
       cardBox: "max-w-full",
     },
@@ -272,6 +270,8 @@ function AccountDetails({
   const d = edit.document;
   const saved = home.profile.saved;
   const current = home.activity.find((a) => a.programId === competition?.id);
+  const requests = home.requests ?? [];
+  const requested = requests.some((r) => r.programId === competition?.id);
   async function action(fn: () => Promise<void>) {
     setError("");
     setBusy(true);
@@ -396,45 +396,35 @@ function AccountDetails({
               </p>
             )}
           </div>
-          {competition && !current && (
+          {competition && !current && !requested && (
             <div className={panel + " space-y-4"}>
               <h2 className="text-xl font-bold">{competition.config.title}</h2>
-              {home.pending ? (
-                <p role="status">
-                  Your request is with the organizer. Once approved, you can
-                  open your judge workspace here.
-                </p>
-              ) : (
-                <>
-                  <p className="text-sm leading-6">
-                    {judge
-                      ? "Share this profile and your verified email with this competition’s organizers for review."
-                      : competition.accepting
-                        ? "We’ll use your name, verified email and startup name to start a draft. You can review everything before submitting."
-                        : "Applications are currently closed."}
-                  </p>
-                  <Button
-                    disabled={busy || (!judge && !competition.accepting)}
-                    onClick={() =>
-                      void action(async () => {
-                        const result = await client.post<{ id: string | null }>(
-                          path + "/join",
-                          { token: competition.publicToken },
-                        );
-                        if (result.id)
-                          location.assign(path + "/work/" + result.id);
-                        else await refresh();
-                      })
-                    }
-                  >
-                    {busy
-                      ? "Please wait…"
-                      : judge
-                        ? "Request judge access"
-                        : "Start application"}
-                  </Button>
-                </>
-              )}
+              <p className="text-sm leading-6">
+                {judge
+                  ? "Share this profile and your verified email with this competition’s organizers for review."
+                  : competition.accepting
+                    ? "We’ll use your name, verified email and startup name to start a draft. You can review everything before submitting."
+                    : "Applications are currently closed."}
+              </p>
+              <Button
+                disabled={busy || (!judge && !competition.accepting)}
+                onClick={() =>
+                  void action(async () => {
+                    const result = await client.post<{ id: string | null }>(
+                      path + "/join",
+                      { token: competition.publicToken },
+                    );
+                    if (result.id) location.assign(path + "/work/" + result.id);
+                    else await refresh();
+                  })
+                }
+              >
+                {busy
+                  ? "Please wait…"
+                  : judge
+                    ? "Request judge access"
+                    : "Start application"}
+              </Button>
             </div>
           )}
           <div className={panel + " space-y-4"}>
@@ -456,7 +446,20 @@ function AccountDetails({
                 <ArrowRight size={20} />
               </a>
             ))}
-            {!home.activity.length && (
+            {requests.map((r) => (
+              <div key={r.programId} className="space-y-1 border-t pt-4">
+                <strong>{r.title}</strong>
+                <p
+                  role="status"
+                  className="text-sm leading-6 text-muted-foreground"
+                >
+                  {r.revoked
+                    ? "Judge access ended. Contact the organizer if you need access again."
+                    : "Your request is with the organizer. Once approved, you can open your judge workspace here."}
+                </p>
+              </div>
+            ))}
+            {!home.activity.length && !requests.length && (
               <p className="text-sm text-muted-foreground">
                 {competition
                   ? "Your workspace will appear here when available."

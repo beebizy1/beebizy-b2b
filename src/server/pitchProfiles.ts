@@ -23,8 +23,8 @@ import {
 
 type User = { userId: string; email: string };
 const profileKey = (role: ProfileRole) => `buzzpitch:profile:${role}`;
-const requestKey = (programId: string) =>
-  `buzzpitch:judge-request:${programId}`;
+const requestPrefix = "buzzpitch:judge-request:";
+const requestKey = (programId: string) => requestPrefix + programId;
 
 // The existing per-user JSON store keeps drafts private. Only an explicit request
 // copies a submitted profile to the corresponding competition's review queue.
@@ -77,7 +77,6 @@ export async function saveProfile(user: User, role: ProfileRole, raw: unknown) {
 export async function profileHome(
   user: User,
   role: ProfileRole,
-  programId?: string,
 ): Promise<ProfileHome> {
   const profile = await profileFor(user, role);
   const activity =
@@ -102,26 +101,35 @@ export async function profileHome(
           .from(judges)
           .innerJoin(programs, eq(programs.id, judges.programId))
           .where(and(eq(judges.email, user.email), eq(judges.active, true)));
-  const pending =
-    role === "judge" && programId
+  const requests =
+    role === "judge"
       ? await db
-          .select({ id: operatorDrafts.userId })
+          .select({
+            programId: programs.id,
+            title: sql<string>`${programs.config}->>'title'`,
+            revoked: sql<boolean>`${judges.active} is false`,
+          })
           .from(operatorDrafts)
+          .innerJoin(
+            programs,
+            sql`${operatorDrafts.key} = ${requestPrefix}::text || ${programs.id}`,
+          )
+          .leftJoin(
+            judges,
+            and(
+              eq(judges.programId, programs.id),
+              eq(judges.email, user.email),
+            ),
+          )
           .where(
             and(
               eq(operatorDrafts.userId, user.userId),
-              eq(operatorDrafts.key, requestKey(programId)),
               sql`${operatorDrafts.draft}->'values'->>'email'=${user.email}`,
+              sql`${judges.active} is not true`,
             ),
           )
       : [];
-  return {
-    profile,
-    email: user.email,
-    activity,
-    pending:
-      pending.length > 0 && !activity.some((a) => a.programId === programId),
-  };
+  return { profile, email: user.email, activity, requests };
 }
 export async function joinPitch(user: User, role: ProfileRole, raw: unknown) {
   const { token } = z
@@ -129,7 +137,7 @@ export async function joinPitch(user: User, role: ProfileRole, raw: unknown) {
     .strict()
     .parse(raw);
   const program = await publicCompetition(token);
-  const home = await profileHome(user, role, program.id);
+  const home = await profileHome(user, role);
   const profile = home.profile.saved;
   if (!profile) return error("Finish creating your profile first.", 409);
   const existing = home.activity.find((a) => a.programId === program.id);
@@ -142,6 +150,17 @@ export async function joinPitch(user: User, role: ProfileRole, raw: unknown) {
     );
     return { id: entry.id };
   }
+  const [revoked] = await db
+    .select({ id: judges.id })
+    .from(judges)
+    .where(
+      and(
+        eq(judges.programId, program.id),
+        eq(judges.email, user.email),
+        eq(judges.active, false),
+      ),
+    );
+  if (revoked) error("Contact the organizer to restore access.", 403);
   const draft = {
     revision: home.profile.revision,
     discarded: false,

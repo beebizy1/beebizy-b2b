@@ -46,7 +46,7 @@ export type ProfileHome = {
   profile: ProfileRecord;
   email: string;
   activity: Participation[];
-  pending: boolean;
+  requests: { programId: string; title: string; revoked: boolean }[];
 };
 export type JudgeRequest = Profile & { email: string };
 
