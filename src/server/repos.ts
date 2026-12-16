@@ -16,6 +16,7 @@
  *     race past.
  */
 
+import { canManageClientPricing } from "./vendorPricing.ts";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "./db.ts";
 import { workspaceFitsPlanSeatLimit } from "./entitlements.ts";
@@ -316,7 +317,11 @@ export const events = {
   async list(ctx: RequestContext, filter: { experience?: string; status?: string; category?: string; locationId?: string; search?: string } = {}): Promise<Event[]> {
     const conditions = [eq(s.events.workspaceId, ctx.workspaceId)];
     if (ctx.eventScopeId) conditions.push(eq(s.events.id, ctx.eventScopeId));
-    if (filter.status) conditions.push(eq(s.events.status, filter.status as "draft"));
+    if (filter.status === "published") {
+      conditions.push(or(eq(s.events.status, "published"), and(eq(s.events.status, "draft"), isNotNull(s.events.shareToken)))!);
+    } else if (filter.status === "draft") {
+      conditions.push(eq(s.events.status, "draft"), isNull(s.events.shareToken));
+    } else if (filter.status) conditions.push(eq(s.events.status, filter.status as Event["status"]));
     if (filter.category) conditions.push(eq(s.events.category, filter.category));
     if (filter.locationId) conditions.push(eq(s.events.locationId, filter.locationId));
     if (filter.search) {
@@ -359,9 +364,10 @@ export const events = {
     return map.toEvent(row.event, { location: row.location, registrationCount: counts.get(id) ?? 0 });
   },
 
-  async create(ctx: RequestContext, body: Body): Promise<Event> {
+  async create(ctx: RequestContext, body: Body, conferenceCreationId?: string): Promise<Event> {
     requireWorkspaceAccess(ctx);
-    const id = newId("evt");
+    if (conferenceCreationId && !/^evt_conference_[0-9a-f-]{36}$/.test(conferenceCreationId)) throw new HttpError(400, "Invalid conference creation reference.");
+    const id = conferenceCreationId ?? newId("evt");
     const createdAt = new Date();
     const eventTimeZone = optStr(body, "timeZone");
     if (eventTimeZone && !isValidTimeZone(eventTimeZone)) throw new HttpError(400, "Choose a valid event time zone.");
@@ -545,6 +551,10 @@ export const events = {
     if ("registrationPage" in patch) {
       patch.registrationPage = sql`coalesce(${s.events.registrationPage}, '{}'::jsonb) || ${JSON.stringify(patch.registrationPage)}::jsonb`;
     }
+    if (patch.status === "draft") {
+      patch.status = sql`case when ${s.events.shareToken} is null then 'draft'::event_status else 'published'::event_status end`;
+      if (before.shareToken) after.status = "published";
+    }
     const eventUpdate = db
       .update(s.events)
       .set({ ...patch, updatedAt })
@@ -661,18 +671,16 @@ export const events = {
   },
 
   async share(ctx: RequestContext, id: string): Promise<{ shareToken: string }> {
-    const [existing] = await db
-      .select({ shareToken: s.events.shareToken })
-      .from(s.events)
-      .where(and(eq(s.events.id, id), eq(s.events.workspaceId, ctx.workspaceId)))
-      .limit(1);
-    if (!existing) throw new HttpError(404, "That event no longer exists.");
-    if (existing.shareToken) return { shareToken: existing.shareToken };
-
-    // Unguessable, unlike the sequential ids: the token is the only credential a guest has.
-    const shareToken = crypto.randomUUID().replaceAll("-", "");
-    await db.update(s.events).set({ shareToken, updatedAt: new Date() }).where(eq(s.events.id, id));
-    return { shareToken };
+    requireEventAccess(ctx, id);
+    // A retry or concurrent publish must keep every previously issued guest URL valid.
+    const [published] = await db.update(s.events).set({
+      shareToken: sql`coalesce(${s.events.shareToken}, ${crypto.randomUUID().replaceAll("-", "")})`,
+      status: sql`case when ${s.events.status} = 'draft' then 'published'::event_status else ${s.events.status} end`,
+      updatedAt: new Date(),
+    }).where(and(eq(s.events.id, id), eq(s.events.workspaceId, ctx.workspaceId)))
+      .returning({ shareToken: s.events.shareToken });
+    if (!published?.shareToken) throw new HttpError(404, "That event no longer exists.");
+    return { shareToken: published.shareToken };
   },
 
   async createFromTemplate(ctx: RequestContext, templateId: string, body: Body): Promise<Event> {
@@ -946,48 +954,34 @@ export const events = {
  */
 export async function eventByShareToken(
   token: string,
-): Promise<{ event: Event; timeZone: string } | null> {
+): Promise<{ event: Event; timeZone: string; conferencePublished?: boolean; conferenceLogo?: string } | null> {
   const [row] = await db
-    .select({ event: s.events, location: s.locations, workspaceTimeZone: s.workspaces.timeZone })
+    .select({
+      event: s.events,
+      attendeeCount: sql<number>`(select coalesce(sum(r.quantity), 0) from registrations r where r.event_id = events.id and r.status <> 'cancelled')`,
+      location: s.locations,
+      workspaceTimeZone: s.workspaces.timeZone,
+      conferenceLogo: sql<string | null>`(select c.published_document->>'logoUrl' from conference_content c where c.event_id=events.id and c.published_revision is not null)`,
+      conferencePublished: sql<boolean>`${s.events.status} = 'published' and exists (
+        select 1 from conference_content c where c.event_id = events.id
+        and c.published_revision is not null and c.published_document is not null
+      )`,
+    })
     .from(s.events)
     .leftJoin(s.locations, eq(s.events.locationId, s.locations.id))
     .innerJoin(s.workspaces, eq(s.events.workspaceId, s.workspaces.id))
     .where(eq(s.events.shareToken, token))
     .limit(1);
   if (!row) return null;
-  const counts = await registrationCounts([row.event.id]);
   return {
     event: map.toEvent(row.event, {
       location: row.location,
-      registrationCount: counts.get(row.event.id) ?? 0,
+      registrationCount: Number(row.attendeeCount),
     }),
+    conferencePublished: row.conferencePublished,
+    conferenceLogo: row.conferencePublished ? row.conferenceLogo ?? undefined : undefined,
     timeZone: row.event.timeZone ?? row.workspaceTimeZone,
   };
-}
-
-/**
- * Public reads for a shared event. Deliberately narrow: the agenda and the ticket types
- * on sale, nothing else. The guest payload is built from these rather than filtered from
- * a fuller object, so budgets and guest lists cannot leak by omission.
- */
-export async function publicAgenda(eventId: string) {
-  const rows = await db
-    .select({
-      id: s.runOfShowItems.id,
-      eventId: s.runOfShowItems.eventId,
-      dayNumber: s.runOfShowItems.dayNumber,
-      startTime: s.runOfShowItems.startTime,
-      duration: s.runOfShowItems.durationMinutes,
-      title: s.runOfShowItems.title,
-      description: s.runOfShowItems.description,
-      responsible: s.runOfShowItems.responsible,
-      sortOrder: s.runOfShowItems.sortOrder,
-      createdAt: s.runOfShowItems.createdAt,
-    })
-    .from(s.runOfShowItems)
-    .where(eq(s.runOfShowItems.eventId, eventId))
-    .orderBy(...runOfShowOrderColumns());
-  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
 export async function publicTickets(eventId: string) {
@@ -1062,68 +1056,85 @@ export async function publicRegistration(token: string, body: Body): Promise<Pub
   }
   const [row] = await db.select().from(s.registrations).where(eq(s.registrations.id, party[0]!.registrationId)).limit(1);
   const registration = map.toRegistration(row!, event.title);
-  if (draft.invitationToken) {
-    await db.update(s.ticketInvitations).set({
-      status: "registered",
-      registeredAt: new Date(),
-      updatedAt: new Date(),
-    }).where(and(
-      eq(s.ticketInvitations.publicToken, draft.invitationToken),
-      eq(s.ticketInvitations.eventId, event.id),
-      eq(s.ticketInvitations.recipientEmail, draft.email),
-    ));
-  }
-  let bidderAccessUrl: string | null = null;
-  let bidderPaddle: number | null = null;
-  if (event.auctionPublicToken) {
-    const [existingBidder] = await db.select({ paddleNumber: s.auctionBidders.paddleNumber, publicToken: s.auctionBidders.publicToken }).from(s.auctionBidders).where(and(
-      eq(s.auctionBidders.eventId, event.id), eq(s.auctionBidders.email, draft.email),
-    )).limit(1);
-    const bidder = existingBidder ?? await allocateAuctionBidder({
-      workspaceId: event.workspaceId,
-      eventId: event.id,
-      name: draft.name,
-      email: draft.email,
-      phone: null,
-      householdId: null,
-      attendeeId: registration.guestId,
-      paymentMethodId: null,
-      stripeCustomerId: null,
-      autoChargeOptIn: false,
-      checkedInAt: null,
-      participantType: "gala",
-      publicToken: crypto.randomUUID(),
-      updateExisting: false,
+  const confirmed: PublicRegistrationResult = {
+    ...registration,
+    confirmationEmailStatus: "failed",
+    ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}),
+  };
+  try {
+    if (draft.invitationToken) {
+      await db.update(s.ticketInvitations).set({
+        status: "registered",
+        registeredAt: new Date(),
+        updatedAt: new Date(),
+      }).where(and(
+        eq(s.ticketInvitations.publicToken, draft.invitationToken),
+        eq(s.ticketInvitations.eventId, event.id),
+        eq(s.ticketInvitations.recipientEmail, draft.email),
+      ));
+    }
+    let bidderAccessUrl: string | null = null;
+    let bidderPaddle: number | null = null;
+    if (event.auctionPublicToken) {
+      const [existingBidder] = await db.select({ paddleNumber: s.auctionBidders.paddleNumber, publicToken: s.auctionBidders.publicToken }).from(s.auctionBidders).where(and(
+        eq(s.auctionBidders.eventId, event.id), eq(s.auctionBidders.email, draft.email),
+      )).limit(1);
+      const bidder = existingBidder ?? await allocateAuctionBidder({
+        workspaceId: event.workspaceId,
+        eventId: event.id,
+        name: draft.name,
+        email: draft.email,
+        phone: null,
+        householdId: null,
+        attendeeId: registration.guestId,
+        paymentMethodId: null,
+        stripeCustomerId: null,
+        autoChargeOptIn: false,
+        checkedInAt: null,
+        participantType: "gala",
+        publicToken: crypto.randomUUID(),
+        updateExisting: false,
+      });
+      bidderPaddle = bidder.paddleNumber;
+      bidderAccessUrl = `${appOrigin()}/auction/${encodeURIComponent(event.auctionPublicToken)}?bidder=${encodeURIComponent(bidder.publicToken)}`;
+    }
+    const shared = await eventByShareToken(token);
+    const publicEvent = shared?.event;
+    const location = publicEvent?.locationRecord
+      ? [
+          publicEvent.locationRecord.name,
+          publicEvent.locationRecord.address,
+          publicEvent.locationRecord.city,
+          publicEvent.locationRecord.state,
+        ].filter(Boolean).join(", ")
+      : publicEvent?.location ?? null;
+    let agendaPath: string | undefined;
+    const [conference]=await db.select({published:s.conferenceContent.publishedRevision}).from(s.conferenceContent).where(eq(s.conferenceContent.eventId,event.id)).limit(1);
+    if(conference?.published) {
+      try { const {createAgendaAccess}=await import("./agendaStore.ts");const grant=await createAgendaAccess(registration.id);agendaPath=`/agenda/${grant.id}#access=${grant.access}`; }
+      catch { console.warn("REGISTRATION_AGENDA_LINK_DEFERRED",registration.id); }
+    }
+    const email = await notifyRegistrationConfirmation({
+      registrationId: registration.id,
+      to: draft.email,
+      guestName: draft.name,
+      additionalGuestNames: people.slice(1).map(person => person.name),
+      eventTitle: event.title,
+      segment: draft.segment,
+      startsAt: event.startsAt.toISOString(),
+      endsAt: event.endsAt?.toISOString() ?? null,
+      timeZone: shared?.timeZone ?? "UTC",
+      location,
+      eventUrl: `${appOrigin()}/e/${encodeURIComponent(token)}`,
+      auctionAccessUrl: bidderAccessUrl,
+      paddleNumber: bidderPaddle,
+      agendaUrl: agendaPath?`${appOrigin()}${agendaPath}`:null,
     });
-    bidderPaddle = bidder.paddleNumber;
-    bidderAccessUrl = `${appOrigin()}/auction/${encodeURIComponent(event.auctionPublicToken)}?bidder=${encodeURIComponent(bidder.publicToken)}`;
+    return { ...confirmed, ...(agendaPath ? {agendaPath} : {}), confirmationEmailStatus: email.status };
+  } catch {
+    console.warn("PUBLIC_RSVP_FOLLOWUP_FAILED", registration.id);
+    return confirmed;
   }
-  const shared = await eventByShareToken(token);
-  const publicEvent = shared?.event;
-  const location = publicEvent?.locationRecord
-    ? [
-        publicEvent.locationRecord.name,
-        publicEvent.locationRecord.address,
-        publicEvent.locationRecord.city,
-        publicEvent.locationRecord.state,
-      ].filter(Boolean).join(", ")
-    : publicEvent?.location ?? null;
-  const email = await notifyRegistrationConfirmation({
-    registrationId: registration.id,
-    to: draft.email,
-    guestName: draft.name,
-    additionalGuestNames: people.slice(1).map(person => person.name),
-    eventTitle: event.title,
-    segment: draft.segment,
-    startsAt: event.startsAt.toISOString(),
-    endsAt: event.endsAt?.toISOString() ?? null,
-    timeZone: shared?.timeZone ?? "UTC",
-    location,
-    eventUrl: `${appOrigin()}/e/${encodeURIComponent(token)}`,
-    auctionAccessUrl: bidderAccessUrl,
-    paddleNumber: bidderPaddle,
-  });
-  return { ...registration, confirmationEmailStatus: email.status, ...(party.length > 1 ? { additionalGuests: party.slice(1).map(person => ({ id: person.registrationId, name: person.name })) } : {}) };
 }
 
 /** Claims an available volunteer opening without exposing the workspace or its roster. */
@@ -2405,6 +2416,7 @@ export const vendors = {
     requireWorkspaceAccess(ctx);
     const eventId = optStr(body, "eventId");
     if (eventId) await requireOwnedEvent(ctx, eventId);
+    if (body.clientChargeCents != null && !canManageClientPricing(ctx)) throw new HttpError(403, "Client pricing is restricted.");
     const requestId=optStr(body,"requestId");
     if(requestId&&!/^[a-f0-9-]{36}$/.test(requestId))throw new HttpError(400,"Invalid vendor submission. Reopen the form.");
     const id = requestId?`ven_${requestId.replaceAll("-","")}`:newId("ven");
@@ -2435,7 +2447,7 @@ export const vendors = {
       await db.batch([insertVendor, db.insert(s.eventVendors).values({
         id: newId("ev"), workspaceId: ctx.workspaceId, eventId, vendorId: id,
         feeCents: optNonnegativeInt(body,"feeCents"),
-        clientChargeCents: ctx.workspace?.profile.kind === "organization" ? null : optNonnegativeInt(body,"clientChargeCents"),
+        clientChargeCents: optNonnegativeInt(body,"clientChargeCents"),
         notes: optStr(body,"description"),
         sortOrder: sql`(select coalesce(max(sort_order),0)+1 from event_vendors where event_id=${eventId} and workspace_id=${ctx.workspaceId})`,
       })]);
@@ -4405,12 +4417,12 @@ export const eventVendors = {
       .leftJoin(s.vendors, eq(s.eventVendors.vendorId, s.vendors.id))
       .where(and(eq(s.eventVendors.workspaceId, ctx.workspaceId), eq(s.eventVendors.eventId, eventId)))
       .orderBy(asc(s.eventVendors.sortOrder), asc(s.eventVendors.createdAt));
-    return rows.map((row) => ({ ...map.toEventVendor(row.booking, row.vendor), ...(ctx.workspace?.profile.kind === "organization" ? { clientChargeCents: null } : {}) }));
+    return rows.map((row) => map.toEventVendor(row.booking, row.vendor, canManageClientPricing(ctx)));
   },
   async create(ctx: RequestContext, eventId: string, body: Body) {
     await requireOwnedEvent(ctx, eventId);
     if (!await vendors.get(ctx,str(body,"vendorId"))) throw new HttpError(404,"That vendor is not in this organization.");
-    if (ctx.workspace?.profile.kind === "organization" && body.clientChargeCents != null) throw new HttpError(403,"Client billing is available only in event-planner workspaces.");
+    if (!canManageClientPricing(ctx) && body.clientChargeCents != null) throw new HttpError(403,"Client pricing is restricted.");
     const id = newId("ev");
     const [orderRow] = await db
       .select({ maxOrder: sql<number>`coalesce(max(${s.eventVendors.sortOrder}), 0)` })
@@ -4475,7 +4487,7 @@ export const eventVendors = {
             resourceId: id,
             action: "created",
             before: null,
-            after: map.toEventVendor(values, null) as unknown as Record<string, unknown>,
+            after: map.toEventVendor(values, null, true) as unknown as Record<string, unknown>,
           }),
         ),
       ]);
@@ -4489,7 +4501,7 @@ export const eventVendors = {
     return all.find((row) => row.id === id)!;
   },
   async update(ctx: RequestContext, eventId: string, id: string, body: Body) {
-    if (ctx.workspace?.profile.kind === "organization" && Object.hasOwn(body,"clientChargeCents")) throw new HttpError(403,"Client billing is available only in event-planner workspaces.");
+    if (!canManageClientPricing(ctx) && Object.hasOwn(body,"clientChargeCents")) throw new HttpError(403,"Client pricing is restricted.");
     const [currentRow] = await db
       .select({ booking: s.eventVendors, vendor: s.vendors })
       .from(s.eventVendors)
@@ -4519,8 +4531,8 @@ export const eventVendors = {
           resource: "vendor-booking",
           resourceId: id,
           action: "updated",
-          before: map.toEventVendor(current, null) as unknown as Record<string, unknown>,
-          after: map.toEventVendor({ ...current, ...patch, updatedAt }, null) as unknown as Record<string, unknown>,
+          before: map.toEventVendor(current, null, true) as unknown as Record<string, unknown>,
+          after: map.toEventVendor({ ...current, ...patch, updatedAt }, null, true) as unknown as Record<string, unknown>,
         }),
       );
     let updated: Array<{ id: string }>;
@@ -4572,7 +4584,7 @@ export const eventVendors = {
           resource: "vendor-booking",
           resourceId: id,
           action: "deleted",
-          before: map.toEventVendor(current, null) as unknown as Record<string, unknown>,
+          before: map.toEventVendor(current, null, true) as unknown as Record<string, unknown>,
           after: null,
         }),
       ),
@@ -5648,7 +5660,14 @@ export const history = {
       .where(and(eq(s.eventHistory.workspaceId, ctx.workspaceId), eq(s.eventHistory.eventId, eventId)))
       .orderBy(desc(s.eventHistory.createdAt))
       .limit(100);
-    return rows.map(map.toEventHistory);
+    return rows.map((row) => {
+      if (row.resource !== "vendor-booking" || canManageClientPricing(ctx)) return map.toEventHistory(row);
+      return map.toEventHistory({
+        ...row,
+        before: row.before && { ...row.before, clientChargeCents: null },
+        after: row.after && { ...row.after, clientChargeCents: null },
+      });
+    });
   },
 };
 
@@ -5994,7 +6013,7 @@ async function facts(ctx: RequestContext) {
     timeZone,
     eventRows,
     checklist: byEvent(checklistRows.map(map.toChecklistItem)),
-    vendors: byEvent(vendorRows.map((row) => map.toEventVendor(row.booking, row.vendor))),
+    vendors: byEvent(vendorRows.map((row) => map.toEventVendor(row.booking, row.vendor, canManageClientPricing(ctx)))),
     budget: byEvent(budgetRows.map(map.toBudgetItem)),
     tickets: byEvent(ticketRows.map(map.toTicketType)),
     sponsorships: byEvent(sponsorRows.map(map.toSponsorship)),

@@ -40,6 +40,8 @@ export function competitionHttp(
     pauseAutomation: (id) =>
       client.post(`/competitions/${id}/automation/pause`),
     runAutomation: (id) => client.post(`/competitions/${id}/automation/run`),
+    savePlan: (id, revision, document) =>
+      client.put(`/competitions/${id}/plan`, { revision, document }),
     list: () => client.get<CompetitionProgram[]>("/competitions"),
     create: (title) =>
       client.post<CompetitionProgram>("/competitions", { title }),

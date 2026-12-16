@@ -12,10 +12,11 @@ import { usePrivateEditorDraft } from "@/hooks/usePrivateEditorDraft";
 import { competitionCsv, type CompetitionEntry } from "@/data/competitions";
 import { Field, EditorDraftStatus } from "./Fields";
 import { downloadText } from "./helpers";
-import Setup from "./Setup";
+import Setup, { type SetupTab } from "./Setup";
+import Plan, { type Destination } from "./Plan";
 import Applications from "./Applications";
 import Judges from "./Judges";
-import Messages from "./Messages";
+import Messages, { type PlanMessage } from "./Messages";
 import Awards from "./Awards";
 import Automation from "./Automation";
 import Overview from "./Overview";
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
 const sections = [
   "Overview",
+  "Plan",
   "Setup",
   "Applications",
   "Judges",
@@ -117,7 +119,7 @@ export default function Competitions({ id }: { id?: string }) {
           {list.data.map((p) => (
             <Link
               key={p.id}
-              href={`/app/competitions/${p.id}`}
+              href={`/app/competitions/${p.id}${p.config.season ? "?plan=1" : ""}`}
               className="rounded-2xl border border-card-border bg-card p-6 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <p className="text-xs font-semibold text-primary-text">
@@ -137,8 +139,42 @@ export default function Competitions({ id }: { id?: string }) {
 }
 function CompetitionWorkspace({ id }: { id: string }) {
   const adapter = useData();
-  const [section, setSection] = useState<(typeof sections)[number]>("Overview");
-  const [setupTab, setSetupTab] = useState<"Basics" | "Schedule">("Basics");
+  const [section, setSection] = useState<(typeof sections)[number]>(() =>
+    new URLSearchParams(location.search).has("plan") ? "Plan" : "Overview",
+  );
+  const [setupTab, setSetupTab] = useState<SetupTab>("Basics");
+  const [messageTemplate, setMessageTemplate] = useState<PlanMessage>();
+  function openPlanTask(destination: Destination) {
+    switch (destination) {
+      case "Basics":
+      case "Questions":
+      case "Rubrics":
+      case "Instructions":
+      case "Schedule":
+        setSetupTab(destination);
+        setSection("Setup");
+        break;
+      case "Applications":
+      case "Automation":
+      case "Judges":
+      case "Awards":
+      case "Messages":
+        setMessageTemplate(undefined);
+        setSection(destination);
+        break;
+      default:
+        setMessageTemplate(destination);
+        setSection("Messages");
+    }
+    document
+      .getElementById("competition-tab-" + id + "-Plan")
+      ?.scrollIntoView({ block: "start" });
+  }
+  function navigateSection(target: (typeof sections)[number]) {
+    setMessageTemplate(undefined);
+    setSetupTab("Basics");
+    setSection(target);
+  }
   const [exporting, setExporting] = useState(false);
   const query = useQuery({
     queryKey: ["competition", adapter.cacheScope, id],
@@ -247,7 +283,7 @@ function CompetitionWorkspace({ id }: { id: string }) {
                     (event.key === "ArrowRight" ? 1 : -1) +
                     sections.length) %
                   sections.length;
-          setSection(sections[next]);
+          navigateSection(sections[next]);
           const tabs =
             event.currentTarget.querySelectorAll<HTMLButtonElement>(
               '[role="tab"]',
@@ -263,7 +299,7 @@ function CompetitionWorkspace({ id }: { id: string }) {
             aria-controls={`competition-panel-${id}`}
             tabIndex={s === section ? 0 : -1}
             key={s}
-            onClick={() => setSection(s)}
+            onClick={() => navigateSection(s)}
           >
             {s}
           </button>
@@ -285,8 +321,14 @@ function CompetitionWorkspace({ id }: { id: string }) {
         aria-labelledby={`competition-tab-${id}-${section}`}
         tabIndex={0}
       >
-        {section === "Overview" ? (
-          <Overview snapshot={snapshot} goTo={setSection} />
+        {section === "Plan" ? (
+          <Plan
+            snapshot={snapshot}
+            open={openPlanTask}
+            refresh={() => void query.refetch()}
+          />
+        ) : section === "Overview" ? (
+          <Overview snapshot={snapshot} goTo={navigateSection} />
         ) : section === "Setup" ? (
           <Setup
             key={id}
@@ -299,7 +341,13 @@ function CompetitionWorkspace({ id }: { id: string }) {
         ) : section === "Judges" ? (
           <Judges snapshot={snapshot} busy={busy} act={act} />
         ) : section === "Messages" ? (
-          <Messages snapshot={snapshot} busy={busy} act={act} />
+          <Messages
+            key={messageTemplate ?? "default"}
+            initialTemplate={messageTemplate}
+            snapshot={snapshot}
+            busy={busy}
+            act={act}
+          />
         ) : section === "Awards" ? (
           <Awards snapshot={snapshot} busy={busy} act={act} />
         ) : (

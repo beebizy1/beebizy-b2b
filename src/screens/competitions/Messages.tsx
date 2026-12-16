@@ -6,6 +6,7 @@ import type { CompetitionSnapshot } from "@/data/competitions";
 import { Field, Toggle, inputClass, EditorDraftStatus } from "./Fields";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
+import { formatInZone } from "@/lib/datetime";
 const messageTemplates = {
   "Submission instructions": {
     audience: "founders",
@@ -47,27 +48,114 @@ const messageTemplates = {
     subject: "How was your experience with {{competition}}?",
     text: "Hi {{name}},\n\nThank you for participating in {{competition}}. Please open your private application link and leave feedback about the experience. Your comments will help us improve the next competition.",
   },
+  "Virtual judge feedback": {
+    audience: "virtual-judges",
+    subject: "How was virtual judging for {{competition}}?",
+    text: "Hi {{name}},\n\nThank you for reviewing the pitches. Please open your private judging link and share your feedback on the virtual round.",
+  },
+  "Live judge feedback": {
+    audience: "live-judges",
+    subject: "How was live judging for {{competition}}?",
+    text: "Hi {{name}},\n\nThank you for judging the live round. Please use the feedback section in your private judging link to tell us what worked and what to improve.",
+  },
 } as const;
+export type PlanMessage = keyof typeof messageTemplates;
+function templateText(template: PlanMessage, s: CompetitionSnapshot) {
+  const base = messageTemplates[template].text;
+  const c = s.program.config;
+  const deadline = (iso: string) =>
+    formatInZone(iso, c.timeZone, "dayMonthYearTime") + " (" + c.timeZone + ")";
+  switch (template) {
+    case "Submission instructions":
+      return c.closesAt
+        ? base.replace(
+            "[Add your portal link, required materials and deadline here.]",
+            () =>
+              [
+                c.founderInstructions,
+                "Submit before " + deadline(c.closesAt),
+                location.origin + "/pitch/" + s.program.publicToken,
+              ].join("\n"),
+          )
+        : base;
+    case "Virtual judging instructions":
+      return base.replace(
+        "[Add the reviewing instructions and private link delivery details here.]",
+        () =>
+          c.judgeInstructions +
+          (c.virtualEndsAt
+            ? "\nPlease finish before " + deadline(c.virtualEndsAt) + "."
+            : ""),
+      );
+    case "Judge reminder":
+      return c.virtualEndsAt
+        ? base.replace(
+            "by the review deadline",
+            "before " + deadline(c.virtualEndsAt),
+          )
+        : base;
+    case "Results and feedback":
+      return base.replace(
+        "[Add any next steps here. Release results in Applications before sending.]",
+        "Please use the same private link you saved when you applied.",
+      );
+    case "Live judge welcome packet":
+      return c.liveAgenda
+        ? base.replace(
+            "[Add your agenda, arrival details, judging instructions and contact person here.]",
+            () => c.liveAgenda + "\n\n" + c.judgeInstructions,
+          )
+        : base;
+    case "Finalist slideshow":
+      return c.sharedSlidesUrl
+        ? base.replace(
+            "[Add the shared slideshow link and slide-editing deadline here.]",
+            () =>
+              "Add your edited slides here before the live round.\n" +
+              c.sharedSlidesUrl,
+          )
+        : base;
+    case "Award payment form":
+      return c.paymentFormUrl
+        ? base.replace(
+            "[Add the secure organization payment-form link and return instructions here.]",
+            () =>
+              "Complete and return your paperwork through this secure form.\n" +
+              c.paymentFormUrl,
+          )
+        : base;
+    default:
+      return base;
+  }
+}
 export default function Messages({
   snapshot: s,
+  initialTemplate,
   busy,
   act,
 }: {
   snapshot: CompetitionSnapshot;
+  initialTemplate?: PlanMessage;
   busy: boolean;
   act: (f: () => Promise<unknown>) => Promise<void>;
 }) {
   const adapter = useData(),
     repo = adapter.competitions;
   const [fallbackBatchId] = useState(() => crypto.randomUUID());
+  const start = initialTemplate ?? "Results and feedback";
+  const suffix = initialTemplate
+    ? "-" + initialTemplate.toLowerCase().replaceAll(" ", "-")
+    : "";
   const recovery = usePrivateEditorDraft(
-    `competition-message-${s.program.id}`,
+    `competition-message-${s.program.id}${suffix}`,
     {
       batchId: fallbackBatchId,
-      template: "Results and feedback",
-      audience: "founders",
-      subject: messageTemplates["Results and feedback"].subject,
-      text: messageTemplates["Results and feedback"].text,
+      template: start,
+      audience: messageTemplates[start].audience,
+      subject: messageTemplates[start].subject,
+      text: initialTemplate
+        ? templateText(start, s)
+        : messageTemplates[start].text,
     },
   );
   const draft = recovery.draft;
@@ -75,11 +163,7 @@ export default function Messages({
     draft.template in messageTemplates ? draft.template : "Results and feedback"
   ) as keyof typeof messageTemplates;
   const audience = (draft.audience ?? "founders") as
-    | "founders"
-    | "finalists"
-    | "winners"
-    | "virtual-judges"
-    | "live-judges";
+    "founders" | "finalists" | "winners" | "virtual-judges" | "live-judges";
   const subject = draft.subject ?? "",
     text = draft.text ?? "";
   const setAudience = (audience: string) =>
@@ -122,6 +206,7 @@ export default function Messages({
             Message type
             <select
               className={inputClass}
+              disabled={!!initialTemplate}
               value={template}
               onChange={(e) => {
                 const k = e.target.value as keyof typeof messageTemplates;
@@ -130,7 +215,7 @@ export default function Messages({
                   template: k,
                   audience: messageTemplates[k].audience,
                   subject: messageTemplates[k].subject,
-                  text: messageTemplates[k].text,
+                  text: templateText(k, s),
                 });
                 setConsent(false);
               }}
@@ -160,6 +245,31 @@ export default function Messages({
               ))}
             </select>
           </label>
+          {initialTemplate && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (
+                  !confirm(
+                    "Replace this message draft with the latest competition details?",
+                  )
+                )
+                  return;
+                recovery.setDraft({
+                  template: start,
+                  subject: messageTemplates[start].subject,
+                  text: templateText(start, s),
+                  audience: messageTemplates[start].audience,
+                  batchId: crypto.randomUUID(),
+                });
+                setConsent(false);
+                setSelected([]);
+              }}
+            >
+              Reload template from settings
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

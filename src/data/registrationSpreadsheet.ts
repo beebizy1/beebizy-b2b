@@ -1,5 +1,5 @@
 import type { RegistrationWithGuest } from "./entities";
-import { registrationNameFieldKind, registrationNameParts } from "./registrationNames";
+import { registrationNameFieldKind, registrationNameParts } from "./registrationNames.ts";
 
 const DEFAULT_SPREADSHEET_HEADERS = [
   "Full Name",

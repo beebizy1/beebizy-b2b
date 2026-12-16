@@ -24,12 +24,21 @@ export const httpsLink = z
   );
 export const roundSchema = z.enum(["virtual", "live"]);
 export type CompetitionRound = z.infer<typeof roundSchema>;
+export const scuTrackQuestion = "scu-applicant-track";
+export const scuTracks = [
+  "High School",
+  "Jesuit University",
+  "SCU Undergraduate",
+  "SCU Graduate",
+  "SCU Alumni/Faculty/Staff",
+] as const;
 export const criterionSchema = z
   .object({
     id: text(80).min(1),
     label: text(180).min(1),
     description: text(1000),
-    weight: z.number().int().min(1).max(100),
+    weight: z.number().int().min(0).max(100),
+    minimum: z.literal(0).optional(),
   })
   .strict();
 export type Criterion = z.infer<typeof criterionSchema>;
@@ -42,6 +51,44 @@ export const questionSchema = z
   .strict();
 const uniqueIds = (items: { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
+export const planChecklistSchema = z
+  .array(z.string().regex(/^[a-z-]{1,50}$/))
+  .max(60)
+  .refine((keys) => new Set(keys).size === keys.length);
+const planVersion = z
+  .object({
+    revision: z.number().int().positive(),
+    document: planChecklistSchema,
+    savedAt: z.string().datetime(),
+  })
+  .strict();
+const planProgressSchema = planVersion.extend({
+  history: z.array(planVersion).max(10),
+});
+export type PlanProgress = z.infer<typeof planProgressSchema>;
+
+export function nextPlanProgress(
+  previous: PlanProgress | undefined,
+  document: string[],
+): PlanProgress {
+  const history = previous
+    ? competitionHistory([
+        {
+          document: previous.document,
+          revision: previous.revision,
+          savedAt: previous.savedAt,
+        },
+        ...previous.history,
+      ])
+    : [];
+  return {
+    revision: (previous?.revision ?? 1) + 1,
+    document: planChecklistSchema.parse(document),
+    savedAt: new Date().toISOString(),
+    history,
+  };
+}
+
 export const competitionConfigSchema = z
   .object({
     title: text(200).min(1),
@@ -62,6 +109,8 @@ export const competitionConfigSchema = z
     liveStartsAt: stamp,
     liveEndsAt: stamp,
     published: z.boolean(),
+    season: z.literal(2027).optional(),
+    planProgress: planProgressSchema.optional(),
     confirmationsEnabled: z.boolean(),
     questions: z
       .array(questionSchema)
@@ -73,9 +122,13 @@ export const competitionConfigSchema = z
       .min(1)
       .max(20)
       .refine(uniqueIds, "Criterion IDs must be unique."),
+    highSchoolLiveRubric: z
+      .array(criterionSchema)
+      .max(20)
+      .refine(uniqueIds)
+      .optional(),
     liveRubric: z
       .array(criterionSchema)
-      .min(1)
       .max(20)
       .refine(uniqueIds, "Criterion IDs must be unique."),
     founderInstructions: text(12000),
@@ -87,6 +140,36 @@ export const competitionConfigSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    const tracks = v.highSchoolLiveRubric !== undefined;
+    const track = v.questions.find((q) => q.id === scuTrackQuestion);
+    if (tracks !== !!track || (track && !track.required))
+      ctx.addIssue({
+        code: "custom",
+        path: ["questions"],
+        message: "Track-based judging requires the applicant track question.",
+      });
+    if (tracks && v.published && v.questions.length < 2)
+      ctx.addIssue({
+        code: "custom",
+        path: ["questions"],
+        message: "Add the official founder questions before publishing.",
+      });
+    if (!tracks || v.published) {
+      for (const key of [
+        "virtualRubric",
+        "liveRubric",
+        "highSchoolLiveRubric",
+      ] as const) {
+        const rubric = v[key];
+        if (rubric && (!rubric.length || rubric.some((c) => c.weight < 1)))
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message:
+              "Enter the official criteria and positive scoring weights before publishing.",
+          });
+      }
+    }
     for (const [a, b] of [
       ["opensAt", "closesAt"],
       ["virtualStartsAt", "virtualEndsAt"],
@@ -106,6 +189,28 @@ export const competitionConfigSchema = z
         message: "Set the opening and closing dates before publishing.",
       });
   });
+export const competitionMaterialsSchema = competitionConfigSchema
+  .innerType()
+  .pick({
+    season: true,
+    questions: true,
+    virtualRubric: true,
+    liveRubric: true,
+    highSchoolLiveRubric: true,
+    founderInstructions: true,
+    organization: true,
+  })
+  .extend({
+    opensAt: stamp.optional(),
+    closesAt: stamp.optional(),
+    virtualStartsAt: stamp.optional(),
+    virtualEndsAt: stamp.optional(),
+    timeZone: z.string().optional(),
+    confirmationMessage: text().optional(),
+    judgeInstructions: text(12000).optional(),
+    description: text().optional(),
+  })
+  .strict();
 export type CompetitionConfig = z.infer<typeof competitionConfigSchema>;
 // Recovery validates structure while retaining unfinished labels, links and settings.
 const draftCriterion = criterionSchema.extend({
@@ -128,6 +233,7 @@ export const competitionConfigRecoverySchema = competitionConfigSchema
     questions: z.array(questionSchema.extend({ label: text(250) })).max(30),
     virtualRubric: z.array(draftCriterion).max(20),
     liveRubric: z.array(draftCriterion).max(20),
+    highSchoolLiveRubric: z.array(draftCriterion).max(20).optional(),
   });
 export const entryDocumentSchema = z
   .object({
@@ -235,7 +341,7 @@ export interface CompetitionJudge {
 }
 export const reviewDocumentSchema = z
   .object({
-    scores: z.record(z.number().int().min(1).max(5)),
+    scores: z.record(z.number().int().min(0).max(5)),
     feedback: text(8000),
     privateNotes: text(8000),
     conflict: z.boolean(),
@@ -384,6 +490,11 @@ export interface CompetitionRepository {
   runAutomation(
     id: string,
   ): Promise<import("./competitionAutomation").AutomationRecord>;
+  savePlan(
+    id: string,
+    revision: number,
+    document: string[],
+  ): Promise<PlanProgress>;
   list(): Promise<CompetitionProgram[]>;
   create(title: string): Promise<CompetitionProgram>;
   get(
@@ -425,11 +536,7 @@ export interface CompetitionRepository {
     input: {
       requestId: string;
       audience:
-        | "founders"
-        | "finalists"
-        | "winners"
-        | "virtual-judges"
-        | "live-judges";
+        "founders" | "finalists" | "winners" | "virtual-judges" | "live-judges";
       subject: string;
       text: string;
     },
@@ -566,7 +673,7 @@ export function newCompetition(title: string): CompetitionConfig {
     founderInstructions:
       "Tell us about your venture, answer each question, and add links to your pitch video and deck. Review everything before submitting.",
     judgeInstructions:
-      "Review your assigned pitches independently. Score each criterion from 1 to 5 and share constructive feedback. Declare a conflict before reviewing a team you cannot assess independently.",
+      "Review your assigned pitches independently. Use the scoring scale on each criterion and share constructive feedback. Declare a conflict before reviewing a team you cannot assess independently.",
     liveAgenda: "",
     confirmationMessage:
       "Thank you for submitting your pitch. The team will review your application and share next steps here.",
@@ -581,8 +688,35 @@ export function isWindowOpen(
 ): boolean {
   return !!start && !!end && Date.parse(start) <= now && now < Date.parse(end);
 }
-export function rubricFor(config: CompetitionConfig, round: CompetitionRound) {
-  return round === "virtual" ? config.virtualRubric : config.liveRubric;
+export function rubricFor(
+  config: CompetitionConfig,
+  round: CompetitionRound,
+  track?: string,
+) {
+  if (round === "virtual") return config.virtualRubric;
+  if (config.highSchoolLiveRubric === undefined) return config.liveRubric;
+  if (!scuTracks.some((value) => value === track)) return [];
+  return track === "High School"
+    ? config.highSchoolLiveRubric
+    : config.liveRubric;
+}
+
+export function sameRoundRubrics(
+  a: CompetitionConfig,
+  b: CompetitionConfig,
+  round: CompetitionRound,
+) {
+  if (round === "virtual")
+    return sameCompetitionRubric(a.virtualRubric, b.virtualRubric);
+  return (
+    sameCompetitionRubric(a.liveRubric, b.liveRubric) &&
+    (a.highSchoolLiveRubric === undefined) ===
+      (b.highSchoolLiveRubric === undefined) &&
+    sameCompetitionRubric(
+      a.highSchoolLiveRubric ?? [],
+      b.highSchoolLiveRubric ?? [],
+    )
+  );
 }
 type Scorecard = Pick<CompetitionReview, "rubric"> & {
   document: Pick<CompetitionReviewDocument, "scores" | "conflict">;
@@ -595,7 +729,7 @@ export function previewReviewScore(review: Scorecard): number | null {
     review.rubric.some(
       (c) =>
         !Number.isInteger(review.document.scores[c.id]) ||
-        review.document.scores[c.id] < 1 ||
+        review.document.scores[c.id] < (c.minimum ?? 1) ||
         review.document.scores[c.id] > 5,
     )
   )
@@ -613,6 +747,46 @@ export function previewReviewScore(review: Scorecard): number | null {
     ) / 100
   );
 }
+export const cioccaScoreLabels = [
+  "Missing",
+  "Poor",
+  "Average",
+  "Good",
+  "Very good",
+  "Excellent",
+];
+
+export function scorecardTotal(review: Scorecard): string | null {
+  const percent = previewReviewScore(review);
+  if (percent === null) return null;
+  if (
+    review.rubric.every(
+      (c) => c.minimum === 0 && c.weight === review.rubric[0].weight,
+    )
+  ) {
+    const points = review.rubric.reduce(
+      (sum, criterion) => sum + review.document.scores[criterion.id],
+      0,
+    );
+    return `${points} / ${5 * review.rubric.length}`;
+  }
+  return `${percent.toFixed(1)} / 100`;
+}
+
+export function validEnteredScores(
+  rubric: Criterion[],
+  scores: Record<string, number>,
+) {
+  return Object.entries(scores).every(([id, value]) => {
+    const criterion = rubric.find((c) => c.id === id);
+    return (
+      criterion &&
+      Number.isInteger(value) &&
+      value >= (criterion.minimum ?? 1) &&
+      value <= 5
+    );
+  });
+}
 export function reviewScore(
   review: Scorecard & Pick<CompetitionReview, "submittedAt">,
 ): number | null {
@@ -626,6 +800,14 @@ export function entryMissing(
     !doc.name.trim() && "Your name",
     !z.string().email().safeParse(doc.email).success && "A valid email",
     !doc.venture.trim() && "Venture name",
+    ...(config.highSchoolLiveRubric !== undefined
+      ? [
+          !scuTracks.some((track) => track === doc.answers[scuTrackQuestion]) &&
+            "Select an applicant track",
+          !doc.videoUrl && "Pitch video link",
+          !doc.deckUrl && "Pitch deck link",
+        ]
+      : []),
     ...config.questions
       .filter((q) => q.required && !doc.answers[q.id]?.trim())
       .map((q) => q.label),
@@ -752,8 +934,12 @@ export function sameCompetitionQuestions(
 }
 export function sameCompetitionRubric(a: Criterion[], b: Criterion[]) {
   return (
-    JSON.stringify(a.map((c) => [c.id, c.label, c.description, c.weight])) ===
-    JSON.stringify(b.map((c) => [c.id, c.label, c.description, c.weight]))
+    JSON.stringify(
+      a.map((c) => [c.id, c.label, c.description, c.weight, c.minimum]),
+    ) ===
+    JSON.stringify(
+      b.map((c) => [c.id, c.label, c.description, c.weight, c.minimum]),
+    )
   );
 }
 

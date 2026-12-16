@@ -9,18 +9,49 @@
     }
   },
   "functions": {
-    "api/router.ts": { "maxDuration": 300, "includeFiles": "dist/index.html" },
+    "api/router.ts": {
+      "maxDuration": 300,
+      "includeFiles": "dist/index.html"
+    },
     "api/hubspot-event-sync.ts": {
       "maxDuration": 120,
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "hubspot-event-registrations" }]
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "hubspot-event-registrations"
+        }
+      ]
     },
     "api/competition-automation.ts": {
       "maxDuration": 240,
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "competition-automation" }]
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "competition-automation"
+        }
+      ]
+    },
+    "api/attendee-calendar-sync.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "attendee-calendar-sync"
+        }
+      ]
     }
   },
   "schedules": {
-    "competition-automation": { "schedule": "*/15 * * * *", "jitter": 1, "topic": "competition-automation" }
+    "competition-automation": {
+      "schedule": "*/15 * * * *",
+      "jitter": 1,
+      "topic": "competition-automation"
+    },
+    "attendee-calendar-sync": {
+      "schedule": "*/15 * * * *",
+      "jitter": 1,
+      "topic": "attendee-calendar-sync"
+    }
   },
   "redirects": [
     {
@@ -30,11 +61,20 @@
     }
   ],
   "rewrites": [
-    { "source": "/bizy/:token", "destination": "/api/router?__path=public/event-share/:token" },
-    { "source": "/e/:token", "destination": "/api/router?__path=public/event-share/:token" },
-    { "source": "/e/:token/register/:segment", "destination": "/api/router?__path=public/event-share/:token" },
     {
-      "source": "/api/((?!hubspot-event-sync$)(?!competition-automation$).*)",
+      "source": "/bizy/:token",
+      "destination": "/api/router?__path=public/event-share/:token"
+    },
+    {
+      "source": "/e/:token",
+      "destination": "/api/router?__path=public/event-share/:token"
+    },
+    {
+      "source": "/e/:token/register/:segment",
+      "destination": "/api/router?__path=public/event-share/:token"
+    },
+    {
+      "source": "/api/((?!hubspot-event-sync$)(?!competition-automation$)(?!attendee-calendar-sync$).*)",
       "destination": "/api/router?__path=$1"
     },
     {

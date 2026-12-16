@@ -100,13 +100,22 @@ export async function competition(ctx: RequestContext, programId: string) {
     .limit(1);
   return row ?? error("This competition is not available.", 404);
 }
-export async function founderGrant(entryId: string, access: string) {
-  if (!/^[a-f0-9]{64}$/.test(access))
+// Only the router may construct the account variant from a verified Clerk session.
+export type ParticipantAccess = string | { verifiedEmail: string };
+export async function founderGrant(entryId: string, access: ParticipantAccess) {
+  if (typeof access === "string" && !/^[a-f0-9]{64}$/.test(access))
     error("Your private application link is not valid.", 404);
   const [row] = await db
     .select()
     .from(entries)
-    .where(and(eq(entries.id, entryId), eq(entries.accessHash, hash(access))))
+    .where(
+      and(
+        eq(entries.id, entryId),
+        typeof access === "string"
+          ? eq(entries.accessHash, hash(access))
+          : eq(entries.email, access.verifiedEmail),
+      ),
+    )
     .limit(1);
   if (!row) error("Your private application link is not valid.", 404);
   const [p] = await db
@@ -116,8 +125,8 @@ export async function founderGrant(entryId: string, access: string) {
     .limit(1);
   return { row, p };
 }
-export async function judgeGrant(judgeId: string, access: string) {
-  if (!/^[a-f0-9]{64}$/.test(access))
+export async function judgeGrant(judgeId: string, access: ParticipantAccess) {
+  if (typeof access === "string" && !/^[a-f0-9]{64}$/.test(access))
     error("This judge link is not active.", 404);
   const [row] = await db
     .select()
@@ -125,7 +134,9 @@ export async function judgeGrant(judgeId: string, access: string) {
     .where(
       and(
         eq(judges.id, judgeId),
-        eq(judges.accessHash, hash(access)),
+        typeof access === "string"
+          ? eq(judges.accessHash, hash(access))
+          : eq(judges.email, access.verifiedEmail),
         eq(judges.active, true),
       ),
     )

@@ -1,4 +1,5 @@
 import {
+  type ParticipantAccess,
   hash,
   token,
   id,
@@ -32,11 +33,14 @@ import {
   competitionConfigSchema,
   entryDocumentSchema,
   reviewDocumentSchema,
+  validEnteredScores,
   judgeDraftSchema,
   decisionSchema,
   awardSchema,
   roundSchema,
   newCompetition,
+  nextPlanProgress,
+  planChecklistSchema,
   emptyEntry,
   emptyAward,
   isWindowOpen,
@@ -44,7 +48,8 @@ import {
   rubricFor,
   competitionHistory,
   sameCompetitionQuestions,
-  sameCompetitionRubric,
+  sameRoundRubrics,
+  scuTrackQuestion,
   type CompetitionEntry,
   type CompetitionReview,
 } from "../data/competitions.ts";
@@ -88,6 +93,37 @@ export async function createCompetition(ctx: RequestContext, title: unknown) {
     .returning();
   return program(row);
 }
+// Checklist edits must not invalidate approved automation or conflict with a schedule edit.
+export async function saveCompetitionPlan(
+  ctx: RequestContext,
+  programId: string,
+  raw: unknown,
+) {
+  const input = z
+    .object({ revision, document: planChecklistSchema })
+    .strict()
+    .parse(raw);
+  const current = await competition(ctx, programId);
+  const previous = current.config.planProgress;
+  if ((previous?.revision ?? 1) !== input.revision)
+    error("The team updated this plan. Review the saved version.", 409);
+  const next = nextPlanProgress(previous, input.document);
+  const [row] = await db
+    .update(programs)
+    .set({
+      config: sql`jsonb_set(${programs.config},'{planProgress}',${JSON.stringify(next)}::jsonb)`,
+    })
+    .where(
+      and(
+        eq(programs.workspaceId, ctx.workspaceId),
+        eq(programs.id, programId),
+        sql`coalesce((${programs.config}->'planProgress'->>'revision')::int,1)=${input.revision}`,
+      ),
+    )
+    .returning({ id: programs.id });
+  if (!row) error("The team updated this plan. Review the saved version.", 409);
+  return next;
+}
 export async function saveCompetition(
   ctx: RequestContext,
   programId: string,
@@ -119,10 +155,7 @@ export async function saveCompetition(
   for (const round of ["virtual", "live"] as const)
     if (
       activeReviews.some((r) => r.round === round) &&
-      !sameCompetitionRubric(
-        rubricFor(current.config, round),
-        rubricFor(input.config, round),
-      )
+      !sameRoundRubrics(current.config, input.config, round)
     )
       error(
         "This round's rubric is locked because pitches have been assigned.",
@@ -131,7 +164,11 @@ export async function saveCompetition(
   const [row] = await db
     .update(programs)
     .set({
-      config: input.config,
+      // Concurrent plan updates have their own revision. Settings may only replace settings.
+      config: sql`(${JSON.stringify(input.config)}::jsonb - 'planProgress') ||
+        case when ${programs.config} ? 'planProgress'
+        then jsonb_build_object('planProgress',${programs.config}->'planProgress')
+        else '{}'::jsonb end`,
       revision: input.revision + 1,
       updatedAt: new Date(),
       history: competitionHistory([
@@ -154,16 +191,10 @@ export async function saveCompetition(
         )
           ? []
           : [eq(programs.questionsLocked, false)]),
-        ...(sameCompetitionRubric(
-          current.config.virtualRubric,
-          input.config.virtualRubric,
-        )
+        ...(sameRoundRubrics(current.config, input.config, "virtual")
           ? []
           : [eq(programs.virtualRubricLocked, false)]),
-        ...(sameCompetitionRubric(
-          current.config.liveRubric,
-          input.config.liveRubric,
-        )
+        ...(sameRoundRubrics(current.config, input.config, "live")
           ? []
           : [eq(programs.liveRubricLocked, false)]),
       ),
@@ -214,7 +245,11 @@ export async function publicCompetition(publicToken: string) {
   if (!row?.config.published) error("This competition is not published.", 404);
   return publicInfo(row);
 }
-export async function startCompetitionEntry(publicToken: string, raw: unknown) {
+export async function startCompetitionEntry(
+  publicToken: string,
+  raw: unknown,
+  venture = "",
+) {
   const input = z
     .object({
       name: z.string().trim().min(1).max(200),
@@ -243,7 +278,7 @@ export async function startCompetitionEntry(publicToken: string, raw: unknown) {
   and (config->>'published')::boolean=true and (config->>'opensAt')::timestamptz<=clock_timestamp() and (config->>'closesAt')::timestamptz>clock_timestamp() returning id
  ), inserted as (
   insert into competition_entries(id,program_id,email,access_hash,document,award)
-  select ${entryId},locked.id,${email},${hash(access)},${JSON.stringify(emptyEntry(input.name, email))}::jsonb,${JSON.stringify(emptyAward())}::jsonb from locked
+  select ${entryId},locked.id,${email},${hash(access)},${JSON.stringify({ ...emptyEntry(input.name, email), venture })}::jsonb,${JSON.stringify(emptyAward())}::jsonb from locked
   on conflict do nothing returning id
  ) select id from inserted`);
   if (!created.rows.length)
@@ -259,7 +294,7 @@ export async function startCompetitionEntry(publicToken: string, raw: unknown) {
 }
 export async function founderCompetitionPortal(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
 ) {
   const { row, p } = await founderGrant(entryId, access);
   const feedback = row.feedbackReleased
@@ -295,7 +330,7 @@ export async function founderCompetitionPortal(
 }
 export async function saveCompetitionEntry(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   const input = z
@@ -354,7 +389,7 @@ export async function saveCompetitionEntry(
 }
 export async function submitCompetitionEntry(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
   origin: string,
 ) {
@@ -399,7 +434,7 @@ export async function submitCompetitionEntry(
         programId: p.id,
         to: row.email,
         subject: `Application received: ${p.config.title}`,
-        text: `Hi ${row.document.name},\n\n${p.config.confirmationMessage}\n\nYour private application: ${origin}/pitch/application/${entryId}#access=${access}`,
+        text: `Hi ${row.document.name},\n\n${p.config.confirmationMessage}\n\nYour private application: ${origin}${typeof access === "string" ? `/pitch/application/${entryId}#access=${access}` : `/buzzpitch/startup/work/${entryId}`}`,
       })
       .onConflictDoNothing();
     await deliverMessage(messageId);
@@ -408,7 +443,7 @@ export async function submitCompetitionEntry(
 }
 export async function saveCompetitionSlides(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   const { slidesUrl, revision: expectedRevision } = z
@@ -516,7 +551,7 @@ export async function assignCompetitionReview(
     .parse(raw);
   if (authority && authority.programId !== programId)
     error("The workflow does not belong to this competition.", 403);
-  await competition(ctx, programId);
+  const program = await competition(ctx, programId);
   const [e] = await db
     .select()
     .from(entries)
@@ -543,10 +578,19 @@ export async function assignCompetitionReview(
     error("Choose an eligible judge without a conflict and a submitted pitch.");
   if (input.round === "live" && !["finalist", "winner"].includes(e.decision))
     error("Only approved finalists can enter live judging.");
+  const rubric = rubricFor(
+    program.config,
+    input.round,
+    e.document.answers[scuTrackQuestion],
+  );
+  if (!rubric.length || rubric.some((c) => c.weight <= 0))
+    error(
+      "Complete the official scorecard and scoring weights for this track before assigning a judge.",
+    );
   await db.execute(sql`with locked as (
-  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and workspace_id=${ctx.workspaceId} and ${authority ? automationAuthoritySql(authority) : sql`true`} returning id,config
+  update competition_programs set virtual_rubric_locked=virtual_rubric_locked or ${input.round}='virtual',live_rubric_locked=live_rubric_locked or ${input.round}='live' where id=${programId} and revision=${program.revision} and workspace_id=${ctx.workspaceId} and ${authority ? automationAuthoritySql(authority) : sql`true`} returning id,config
  ) insert into competition_reviews(id,program_id,entry_id,judge_id,round,rubric,document)
- select ${id()},locked.id,e.id,j.id,${input.round},locked.config->${input.round === "virtual" ? "virtualRubric" : "liveRubric"},${JSON.stringify({ scores: {}, feedback: "", privateNotes: "", conflict: false })}::jsonb
+ select ${id()},locked.id,e.id,j.id,${input.round},${JSON.stringify(rubric)}::jsonb,${JSON.stringify({ scores: {}, feedback: "", privateNotes: "", conflict: false })}::jsonb
  from locked join competition_entries e on e.program_id=locked.id and e.id=${input.entryId}
  join competition_judges j on j.program_id=locked.id and j.id=${input.judgeId}
  where e.submitted_at is not null and j.active=true and j.rounds ? ${input.round} and not(j.conflicts ? e.id) and lower(j.email)<>lower(e.email)
@@ -575,7 +619,7 @@ export async function assignCompetitionReview(
 }
 export async function judgeCompetitionPortal(
   judgeId: string,
-  access: string,
+  access: ParticipantAccess,
   reviewId?: string,
 ) {
   const { row, p } = await judgeGrant(judgeId, access);
@@ -642,7 +686,7 @@ export async function judgeCompetitionPortal(
 }
 export async function saveCompetitionReview(
   judgeId: string,
-  access: string,
+  access: ParticipantAccess,
   reviewId: string,
   raw: unknown,
 ) {
@@ -674,10 +718,12 @@ export async function saveCompetitionReview(
     ends = r.round === "virtual" ? p.config.virtualEndsAt : p.config.liveEndsAt;
   if (!isWindowOpen(starts, ends))
     error("This review window is not open. Contact the organizer.", 409);
+  if (!validEnteredScores(r.rubric, input.document.scores))
+    error("Choose a score within the range shown for each criterion.");
   if (
     input.submit &&
     !input.document.conflict &&
-    (r.rubric.some((c) => !input.document.scores[c.id]) ||
+    (r.rubric.some((c) => input.document.scores[c.id] === undefined) ||
       !input.document.feedback.trim())
   )
     error("Score every criterion and add feedback before submitting.");

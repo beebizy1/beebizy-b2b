@@ -69,7 +69,7 @@ export function RegistrationExtrasEditor({ draft, eventTitle, guestType, onChang
         <div className="flex items-center justify-between gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-[hsl(var(--primary))]" checked={question.required} onChange={e => updateQuestion(index, { required: e.target.checked })} />Require an answer</label><Button type="button" size="sm" variant="ghost" onClick={() => onChange({ questions: draft.questions.filter((_, i) => i !== index) })}><Trash2 className="size-3.5" />Remove question</Button></div>
       </div>)}
       <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={draft.questions.length >= 12} onClick={() => addQuestion()}><Plus className="size-3.5" />Add question</Button>{(Object.keys(APPAREL_PRESETS) as Array<keyof typeof APPAREL_PRESETS>).map(kind => <Button key={kind} type="button" size="sm" variant="outline" disabled={draft.questions.length >= 12} onClick={() => addQuestion(kind)}>Add {APPAREL_PRESETS[kind].label.toLowerCase()}</Button>)}</div>
-      <p className="text-xs text-muted-foreground">Sizing presets ask each attendee and additional guest. After saving the invitation, select these questions in Command center to create fulfillment reports and set a production cutoff.</p>
+      <p className="text-xs text-muted-foreground">Sizing presets ask each attendee and additional guest.</p>
     </fieldset>
   </div>;
 }

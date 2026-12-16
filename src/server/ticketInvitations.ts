@@ -6,7 +6,7 @@ import { notifyTicketInvitation } from "./notify.ts";
 import { events, ticketInvitations, ticketTypes, workspaces } from "./schema.ts";
 import { normalizeRegistrationPage, registrationInvitationHtml } from "../data/registrationPage.ts";
 import { ticketInvitationRsvpPath } from "../data/ticketInvitations.ts";
-import { formatInZone } from "../lib/datetime.ts";
+import { formatInZone, timeZoneLabel } from "../lib/datetime.ts";
 import { assertHubSpotEmailRecipients } from "./hubspotInbound.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,6 +67,7 @@ export async function sendTicketInvitations(
   const generatedShareToken = crypto.randomUUID().replaceAll("-", "");
   const [shared] = await db.update(events).set({
     shareToken: sql`coalesce(${events.shareToken}, ${generatedShareToken})`,
+    status: sql`case when ${events.status} = 'draft' then 'published'::event_status else ${events.status} end`,
     updatedAt: new Date(),
   }).where(eq(events.id, eventId)).returning({ shareToken: events.shareToken });
   if (!shared?.shareToken) throw new Error("The event ticket link could not be created.");
@@ -90,7 +91,7 @@ export async function sendTicketInvitations(
       input.invitationUrl,
       input.recipient.name,
       event.legalName || event.workspaceName,
-      { dateLabel: formatInZone(event.event.startsAt, eventTimeZone, "full"), location: event.event.venue },
+      { dateLabel: `${formatInZone(event.event.startsAt, eventTimeZone, "full")} ${timeZoneLabel(eventTimeZone, event.event.startsAt)}`, location: event.event.venue },
     ),
     deliveryAttemptKey: input.attemptKey,
   });

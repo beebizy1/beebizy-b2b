@@ -30,6 +30,15 @@ export interface RegistrationQuestion {
   audience?: "primary" | "guests" | "both";
 }
 
+export interface GuestAgendaItem {
+  id: string;
+  dayNumber: number;
+  startTime: string;
+  title: string;
+  description: string;
+  duration: number | null;
+}
+
 export interface RegistrationPageSettings {
   template: RegistrationPageTemplateId;
   accentColor: string;
@@ -37,6 +46,7 @@ export interface RegistrationPageSettings {
   aboutHeading: string;
   aboutBody: string;
   agendaIntroduction: string;
+  guestAgenda?: GuestAgendaItem[];
   welcomeMessage: string;
   rsvpConfirmationTitle: string;
   rsvpConfirmationMessage: string;
@@ -111,6 +121,7 @@ export const DEFAULT_REGISTRATION_PAGE: RegistrationPageSettings = {
   aboutHeading: "",
   aboutBody: "",
   agendaIntroduction: "",
+  guestAgenda: [],
   welcomeMessage: "",
   rsvpConfirmationTitle: "",
   rsvpConfirmationMessage: "",
@@ -146,6 +157,34 @@ function text(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
+export const MAX_GUEST_ACTIVITIES = 200;
+
+export function normalizeGuestAgenda(value: unknown): GuestAgendaItem[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  const activities: GuestAgendaItem[] = [];
+  for (const entry of value.slice(0, MAX_GUEST_ACTIVITIES)) {
+    if (!entry || typeof entry !== "object") continue;
+    const id = text(entry.id, 80);
+    const title = text(entry.title, 160);
+    const startTime = text(entry.startTime, 8);
+    if (!id || ids.has(id) || !title || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) continue;
+    if (!Number.isInteger(entry.dayNumber) || entry.dayNumber < 1 || entry.dayNumber > 366) continue;
+    ids.add(id);
+    activities.push({
+      id, title, startTime, dayNumber: entry.dayNumber, description: text(entry.description, 1000),
+      duration: Number.isInteger(entry.duration) && entry.duration > 0 && entry.duration <= 1440 ? entry.duration : null,
+    });
+  }
+  return activities.sort((a,b) => a.dayNumber - b.dayNumber || a.startTime.localeCompare(b.startTime));
+}
+
+/** Hidden agenda content must also stay out of the nested guest response. */
+export function publicRegistrationSettings(value: unknown): RegistrationPageSettings {
+  const page = normalizeRegistrationPage(value);
+  return page.showAgenda ? page : { ...page, guestAgenda: [], agendaIntroduction: "", agendaImageUrl: null };
+}
+
 function safeImageUrl(value: unknown): string | null {
   const candidate = text(value, 2_000);
   if (!candidate) return null;
@@ -154,8 +193,9 @@ function safeImageUrl(value: unknown): string | null {
     const url = new URL(candidate);
     // Local demo uploads use same-origin object URLs. The server never accepts these
     // as durable image URLs; live uploads use HTTPS storage URLs instead.
-    if (url.protocol === "blob:" && typeof window !== "undefined") {
-      try { return new URL(url.pathname).origin === window.location.origin ? candidate : null; } catch { return null; }
+    const browser = globalThis as typeof globalThis & { window?: { location?: { origin?: string } } };
+    if (url.protocol === "blob:" && browser.window?.location?.origin) {
+      try { return new URL(url.pathname).origin === browser.window.location.origin ? candidate : null; } catch { return null; }
     }
     return url.protocol === "https:" ? url.toString() : null;
   } catch {
@@ -278,6 +318,7 @@ export function normalizeRegistrationPage(value: unknown): RegistrationPageSetti
     aboutHeading: text(input.aboutHeading, 160),
     aboutBody: text(input.aboutBody, 3_000),
     agendaIntroduction: text(input.agendaIntroduction, 1_500),
+    guestAgenda: normalizeGuestAgenda(input.guestAgenda),
     welcomeMessage: text(input.welcomeMessage, 2_000),
     rsvpConfirmationTitle: text(input.rsvpConfirmationTitle, RSVP_CONFIRMATION_LIMITS.title),
     rsvpConfirmationMessage: text(input.rsvpConfirmationMessage, RSVP_CONFIRMATION_LIMITS.message),
@@ -305,7 +346,7 @@ export function normalizeRegistrationPage(value: unknown): RegistrationPageSetti
 }
 
 const REGISTRATION_PAGE_KEYS: readonly (keyof RegistrationPageSettings)[] = [
-  "template", "accentColor", "headline", "aboutHeading", "aboutBody", "agendaIntroduction", "welcomeMessage",
+  "template", "accentColor", "headline", "aboutHeading", "aboutBody", "agendaIntroduction", "guestAgenda", "welcomeMessage",
   "heroImageUrl", "heroImageDisplay", "aboutImageUrl", "agendaImageUrl", "paymentUrl", "showAgenda", "showSpeakers", "showSponsors",
   "showVolunteerSignup", "speakers", "registrationTypes", "collectOrganization", "infoPages", "postEventSubject",
   "postEventThankYou", "postEventWrapUp", "footerImageSource", "footerImageUrl", "questions", "maxAdditionalGuests",
@@ -344,7 +385,7 @@ export function registrationPageIsCustomized(value: unknown): boolean {
   return page.template !== DEFAULT_REGISTRATION_PAGE.template ||
     page.accentColor !== DEFAULT_REGISTRATION_PAGE.accentColor ||
     Boolean(page.headline || page.aboutHeading || page.aboutBody || page.agendaIntroduction || page.welcomeMessage || page.heroImageUrl || page.aboutImageUrl || page.agendaImageUrl) ||
-    page.speakers.length > 0 ||
+    Boolean(page.guestAgenda?.length) || page.speakers.length > 0 ||
     page.questions.length > 0 || page.footerImageSource !== "invitation" || Boolean(page.footerImageUrl) ||
     page.infoPages.length > 0 ||
     page.registrationTypes.join("\u0000") !== DEFAULT_REGISTRATION_PAGE.registrationTypes.join("\u0000");
@@ -402,7 +443,7 @@ export function registrationInvitationHtml(
   const details = eventDetails?.dateLabel || eventDetails?.location
     ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;background:${template.background};border-radius:10px;">${eventDetails.dateLabel ? `<tr><th scope="row" style="padding:10px 12px;text-align:left;color:#64748B;font-size:13px;vertical-align:top;">When</th><td style="padding:10px 12px;color:#1E293B;font-size:13px;font-weight:700;">${escapeHtml(eventDetails.dateLabel)}</td></tr>` : ""}${eventDetails.location ? `<tr><th scope="row" style="padding:10px 12px;text-align:left;color:#64748B;font-size:13px;vertical-align:top;">Where</th><td style="padding:10px 12px;color:#1E293B;font-size:13px;font-weight:700;">${escapeHtml(eventDetails.location)}</td></tr>` : ""}</table>`
     : "";
-  const agenda = page.agendaIntroduction
+  const agenda = page.showAgenda && page.agendaIntroduction
     ? `<div style="margin:0 0 24px;padding:16px;border-left:4px solid ${page.accentColor};background:${template.background};"><p style="margin:0 0 6px;color:${page.accentColor};font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Agenda</p><p style="margin:0;color:#475569;font-size:14px;line-height:1.6;">${escapeHtml(page.agendaIntroduction).replace(/\r?\n/g, "<br />")}</p></div>`
     : "";
 

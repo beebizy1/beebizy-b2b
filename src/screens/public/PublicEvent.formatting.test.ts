@@ -16,7 +16,11 @@ describe("registration welcome-message formatting", () => {
 
     expect(builder).toContain("Draft About & Agenda with AI");
     expect(builder).toContain('id="registration-about-body"');
-    expect(builder).toContain('id="registration-agenda-introduction"');
+    const agenda = readFileSync(new URL("../events/sections/GuestAgendaEditor.tsx", import.meta.url), "utf8");
+    expect(builder).toContain("<GuestAgendaEditor");
+    expect(agenda).toContain('id="registration-agenda-introduction"');
+    expect(agenda).toContain("Add guest activity");
+    expect(builder).not.toContain("/run-of-show");
     expect(builder).not.toContain("About section photo");
     expect(builder).not.toContain("Agenda section photo");
     expect(publicPage).toContain("registrationPage.aboutBody");
@@ -29,7 +33,7 @@ describe("registration welcome-message formatting", () => {
     const publicPage = readFileSync(new URL("./PublicEvent.tsx", import.meta.url), "utf8");
     const builder = readFileSync(new URL("../events/sections/ShareSection.tsx", import.meta.url), "utf8");
 
-    for (const label of ["1. Color", "2. Banner or logo", "3. Welcome text", "4. Agenda introduction"]) {
+    for (const label of ["1. Color", "2. Banner or logo", "3. Welcome text", "4. Guest agenda"]) {
       expect(builder).toContain(label);
     }
     expect(builder).toContain("More page options");

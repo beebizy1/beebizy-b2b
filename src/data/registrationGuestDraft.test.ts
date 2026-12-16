@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RegistrationGuestDraftRecovery, registrationGuestDraftSchema, type RegistrationGuestDraft, type RegistrationGuestDraftRepository } from "./registrationGuestDraft";
+import { privateEditorDraftKeySchema, RegistrationGuestDraftRecovery, registrationGuestDraftSchema, type RegistrationGuestDraft, type RegistrationGuestDraftRepository } from "./registrationGuestDraft";
 
 const running: RegistrationGuestDraftRecovery[] = [];
 const device = () => { const map = new Map<string, string>(); return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); } }; };
@@ -17,6 +17,14 @@ function editor(repo: RegistrationGuestDraftRepository, storage = device(), even
 afterEach(() => { running.forEach(item => item.stop()); running.length = 0; vi.restoreAllMocks(); });
 
 describe("private organizer guest drafts", () => {
+  it("accepts the keys used by every live conference editor",()=>{
+    const eventId="evt_conference_00000000-0000-4000-8000-000000000001";
+    for(const key of ["conference-new",`conference-${eventId}`,`conference-content-${eventId}`,`conference-update-${eventId}`,`conference-team-${eventId}`,`conference-access-${eventId}`,`conference-import-${eventId}`,`conference-invites-${eventId}`,`conference-session-${eventId}-00000000-0000-4000-8000-000000000002`])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(true);
+  });
+  it("keeps existing editor keys valid without allowing unrelated or malformed namespaces",()=>{
+    for(const key of ["vendor-new","vendor-vend_123","competition-new","competition-judge-judge_123","competition-message-program_123"])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(true);
+    for(const key of ["new-organization","conference-other-event","conference-new/other","conference-content-evt_conference_not-a-uuid"])expect(privateEditorDraftKeySchema.safeParse(key).success).toBe(false);
+  });
   it("loads published defaults without discarding a slower unfinished server form",async()=>{
     const repo=repository();const values={name:"Unfinished vendor",phone:"new unsaved phone",category:"Decor",cost:"550"};
     await repo.save("event-1","vendor-edit",{values,revision:1000,discarded:false});

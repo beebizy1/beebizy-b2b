@@ -357,6 +357,7 @@ describe("registration confirmation email", () => {
 
     expect(await notifyRegistrationConfirmation({
       registrationId: "reg-123",
+      agendaUrl:"https://beebizy.test/agenda/primary#access=private",
       to: "guest@example.com",
       guestName: "Ada Lovelace",
       additionalGuestNames: ["Alex Taylor"],
@@ -378,6 +379,7 @@ describe("registration confirmation email", () => {
       reply_to: "hello@beebizy.com",
       subject: "Registration confirmed - Demo Day",
     });
+    expect(body.text).toContain("Choose your sessions and connect your calendar: https://beebizy.test/agenda/primary#access=private");
     expect(body.text).toContain("Your additional guests: Alex Taylor");
     expect(body.text).toContain("Total people registered: 2");
     expect(body.text).toContain("Hi Ada Lovelace,");

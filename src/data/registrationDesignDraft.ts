@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { RSVP_CONFIRMATION_LIMITS, type RegistrationPageSettings } from "./registrationPage.ts";
+import { MAX_GUEST_ACTIVITIES, RSVP_CONFIRMATION_LIMITS, type RegistrationPageSettings } from "./registrationPage.ts";
 
 const short = z.string().max(2000);
 const url = z.string().max(2000).nullable();
 const page: z.ZodType<RegistrationPageSettings, z.ZodTypeDef, unknown> = z.object({
   template: z.enum(["warm", "garden", "coastal"]), accentColor: z.string().max(40),
   headline: short, aboutHeading: short, aboutBody: z.string().max(4000), agendaIntroduction: short, welcomeMessage: z.string().max(3000),
+  guestAgenda: z.array(z.object({
+    id: z.string().min(1).max(80), dayNumber: z.number().int().min(1).max(366),
+    startTime: z.string().max(8), title: z.string().max(160), description: z.string().max(1000),
+    duration: z.number().nullable(),
+  })).max(MAX_GUEST_ACTIVITIES).optional(),
   rsvpConfirmationTitle: z.string().max(RSVP_CONFIRMATION_LIMITS.title).default(""),
   rsvpConfirmationMessage: z.string().max(RSVP_CONFIRMATION_LIMITS.message).default(""),
   heroImageUrl: url, heroImageDisplay: z.enum(["banner", "logo"]), aboutImageUrl: url, agendaImageUrl: url, paymentUrl: url.optional(),

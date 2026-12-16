@@ -1,9 +1,14 @@
 import { lazy, Suspense } from "react";
+const PitchAccount = lazy(() => import("@/screens/competitions/PitchAccount"));
 const Competitions = lazy(() => import("@/screens/competitions/Competitions"));
 const PublicCompetition = lazy(() => import("@/screens/competitions/PublicCompetition"));
 const FounderCompetition = lazy(() => import("@/screens/competitions/PublicCompetition").then(module=>({default:module.FounderCompetition})));
 const JudgeCompetition = lazy(() => import("@/screens/competitions/PublicCompetition").then(module=>({default:module.JudgeCompetition})));
 const competitionLoading = <div role="status" className="p-6 text-sm text-muted-foreground">Loading competition…</div>;
+const ConferenceLive = lazy(() => import("@/screens/conference/ConferenceLive"));
+const ConferenceAdmin = lazy(() => import("@/screens/conference/ConferenceAdmin"));
+const ConferenceEntry = lazy(() => import("@/screens/conference/ConferenceEntry"));
+const ConferencePreview = lazy(() => import("@/screens/conference/ConferencePreview"));
 /**
  * Routes and providers.
  *
@@ -190,6 +195,13 @@ function AppRoutes() {
 function Routes() {
   return (
     <Switch>
+      <Route path="/conference-admin/:id/:section">{params=><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening event admin…</div>}><ConferenceAdmin id={params.id} section={params.section}/></Suspense></RequireSession>}</Route>
+      <Route path="/conference-admin/:id">{params=><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening your conference…</div>}><ConferenceAdmin id={params.id}/></Suspense></RequireSession>}</Route>
+      <Route path="/conference-admin"><RequireSession><Suspense fallback={<div role="status" className="p-8">Opening conferences…</div>}><ConferenceAdmin/></Suspense></RequireSession></Route>
+      <Route path="/conference/:token/access">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening your entry request…</div>}><ConferenceEntry token={params.token}/></Suspense></DataProvider>}</Route>
+      <Route path="/conference/:token">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening the conference…</div>}><ConferenceLive token={params.token}/></Suspense></DataProvider>}</Route>
+      <Route path="/agenda/:id">{params=><DataProvider><Suspense fallback={<div role="status" className="p-8">Opening your agenda…</div>}><ConferenceLive id={params.id}/></Suspense></DataProvider>}</Route>
+      <Route path="/conference-preview"><Suspense fallback={<div role="status" className="p-8">Opening the conference preview…</div>}><ConferencePreview/></Suspense></Route>
       {/* Studio is the front door, and the guard behind it sends anyone without a session
           to sign in. Pricing held this slot while Solo was sold self-serve; putting a
           price list in front of an approved-accounts product only asks people to shop for
@@ -216,6 +228,8 @@ function Routes() {
       <Route path="/signup" component={SignupPage} />
       <Route path="/signup/*" component={SignupPage} />
 
+      <Route path="/buzzpitch/:role/work/:id">{params=><Suspense fallback={competitionLoading}><PitchAccount role={params.role} workId={params.id}/></Suspense>}</Route>
+      <Route path="/buzzpitch/:role/:token?">{params=><Suspense fallback={competitionLoading}><PitchAccount role={params.role} token={params.token}/></Suspense>}</Route>
       <Route path="/pitch/application/:id">{params=><Suspense fallback={competitionLoading}><FounderCompetition id={params.id}/></Suspense>}</Route>
       <Route path="/pitch/judge/:id">{params=><Suspense fallback={competitionLoading}><JudgeCompetition id={params.id}/></Suspense>}</Route>
       <Route path="/pitch/:token">{params=><Suspense fallback={competitionLoading}><PublicCompetition token={params.token}/></Suspense>}</Route>
@@ -290,7 +304,7 @@ export default function App() {
     return null;
   }
 
-  const demoSession = isDemoSession();
+  const demoSession = isDemoSession() && !window.location.pathname.startsWith("/buzzpitch/");
 
   return (
     <ErrorBoundary>

@@ -1,3 +1,4 @@
+import { conferenceHttp } from "../http/conference";
 import { memoryCompetitions } from "./competitions";
 /**
  * In-memory implementation of `DataAdapter`.
@@ -157,7 +158,7 @@ import { googleSheetCsvUrl } from "../import";
 import { assignmentSummaryCounts } from "../assignmentSummary";
 import { feedbackDraftSchema, feedbackValidationMessage } from "../feedback";
 import { volunteerCoverage } from "../santaClara";
-import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage, normalizeRegistrationPagePatch } from "../registrationPage";
+import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage, normalizeRegistrationPagePatch, publicRegistrationSettings } from "../registrationPage";
 import { preparePublicRsvpParty } from "../publicRsvpParty";
 import { normalizeEventNavigation } from "../eventNavigation";
 import { buildPostEventCopyFallback, buildRegistrationCopyFallback } from "../eventCopy";
@@ -434,6 +435,7 @@ const events: EventsRepository = {
     const event = required(store().events.find((e) => e.id === id), `Event ${id} no longer exists.`);
     const before = copy(event) as unknown as Record<string, unknown>;
     Object.assign(event, patch);
+    if (event.shareToken && event.status === "draft") event.status = "published";
     if ("navigation" in patch) event.navigation = normalizeEventNavigation(patch.navigation);
     if ("locationId" in patch) {
       const location = patch.locationId ? (store().locations.find((l) => l.id === patch.locationId) ?? null) : null;
@@ -502,6 +504,7 @@ const events: EventsRepository = {
     await wait();
     const event = required(store().events.find((e) => e.id === id), `Event ${id} no longer exists.`);
     event.shareToken ??= newId("share");
+    if (event.status === "draft") event.status = "published";
     return { shareToken: event.shareToken };
   },
 
@@ -511,13 +514,11 @@ const events: EventsRepository = {
     if (!event) return null;
     // Assembled exactly like the server's public payload, so the guest page is exercised
     // by the demo rather than only in production.
+    const page = publicRegistrationSettings(event.registrationPage);
     return copy({
-      event,
+      event: { ...event, registrationPage: page },
       apparelSettings: eventOperations.get(event.id)?.document.apparel,
-      agenda: store()
-        .runOfShow.filter((item) => item.eventId === event.id && normalizeRegistrationPage(event.registrationPage).showAgenda)
-        .sort(compareRunOfShowItems)
-        .map(({ assignedEmail: _assignedEmail, completed: _completed, ...publicCue }) => publicCue),
+      agenda: page.guestAgenda ?? [],
       tickets: store().tickets.filter((ticket) => ticket.eventId === event.id && ticket.isActive),
       sponsors: normalizeRegistrationPage(event.registrationPage).showSponsors
         ? store().sponsorships
@@ -3001,6 +3002,7 @@ const registrationGuestDrafts = new Map<string, RegistrationGuestDraft>();
 export const memoryAdapter: DataAdapter = {
   kind: "memory",
   competitions: memoryCompetitions,
+  conferenceWorkflow: conferenceHttp({get:async()=>{throw new DataError("unavailable","Sign in to a live organization to manage conferences.");},post:async()=>{throw new DataError("unavailable","Publishing and invitations require a live organization.");},put:async()=>{throw new DataError("unavailable","Sign in to a live organization to save conference changes.");}},async()=>{throw new DataError("unavailable","Open a live conference link to use your personal agenda.");}),
   cacheScope: "demo",
   eventOperations: {
     async addSizeQuestion(eventId, kind, expectedRevision) {
@@ -3186,7 +3188,7 @@ export const memoryAdapter: DataAdapter = {
     registrationCopy: async (input) => {
       await wait();
       const event = requireEvent(input.eventId);
-      const agenda = store().runOfShow.filter((cue) => cue.eventId === event.id);
+      const agenda = publicRegistrationSettings(event.registrationPage).guestAgenda ?? [];
       return buildRegistrationCopyFallback(event, agenda, input);
     },
     postEventCopy: async (input) => {

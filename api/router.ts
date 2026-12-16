@@ -1,3 +1,6 @@
+import { canManageClientPricing } from "../src/server/vendorPricing.ts";
+import { publicConferenceRequest, authenticatedConferenceRequest } from "../src/server/conferenceRoutes.ts";
+import { finishAttendeeGoogle } from "../src/server/attendeeGoogle.ts";
 import * as competitions from "../src/server/competitions.ts";
 import * as competitionAutomation from "../src/server/competitionAutomationStore.ts";
 import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/server/competitionAutomationJobs.ts";
@@ -13,9 +16,9 @@ import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/se
  * it, and because 300s is plenty for a request that should take 50ms.
  */
 
-import { authorize, HttpError, requireBeebizyOperator, type RequestContext } from "../src/server/auth.ts";
+import { authorize, requireVerifiedIdentity, HttpError, requireBeebizyOperator, type RequestContext } from "../src/server/auth.ts";
 import { accountExperienceForEmail, canSwitchAccountExperience } from "../src/data/accountExperience.ts";
-import { DEFAULT_REGISTRATION_PAGE, normalizeRegistrationPage } from "../src/data/registrationPage.ts";
+import { DEFAULT_REGISTRATION_PAGE, publicRegistrationSettings } from "../src/data/registrationPage.ts";
 import { buildUniqueAttendanceReport } from "../src/data/attendanceReport.ts";
 import type { BudgetItem, ChecklistItem, Sponsorship } from "../src/data/entities.ts";
 import * as repos from "../src/server/repos.ts";
@@ -103,6 +106,7 @@ import { hubspotEventSourceStatus, listHubSpotRegistrationLists, recoverHubSpotE
 import { discardRunOfShowDraft, listRunOfShowDrafts, saveRunOfShowDraft } from "../src/server/runOfShowDrafts.ts";
 import { z, ZodError } from "zod";
 import { put } from "@vercel/blob";
+import { waitUntil } from "@vercel/functions";
 import { rfpDraftPatchSchema, rfpDraftSchema, rfpResponseSchema, publicProposalSchema } from "../src/data/rfp.ts";
 import {
   createAuctionCategory,
@@ -318,9 +322,20 @@ async function handleLead(request: Request): Promise<Response> {
  * than something guessable.
  */
 async function handlePublic(segments: string[], method: string, request: Request): Promise<Response | null> {
+  const conferenceResponse=await publicConferenceRequest(segments,method,request);if(conferenceResponse)return conferenceResponse;
+  if(segments[0]==="buzzpitch" && (segments[1]==="startup" || segments[1]==="judge") && segments.length<=3){
+    const user=await requireVerifiedIdentity(request);
+    const {profileHome,saveProfile,joinPitch}=await import("../src/server/pitchProfiles.ts");
+    const role=segments[1];
+    if(!segments[2]&&method==="GET")return json(await profileHome(user,role));
+    if(!segments[2]&&method==="PUT")return json(await saveProfile(user,role,await readBody(request)));
+    if(segments[2]==="join"&&method==="POST")return json(await joinPitch(user,role,await readBody(request)));
+    return notFound();
+  }
   if (segments[0] === "public" && segments[1] === "competitions") {
     const [, , role, id, action, child] = segments;
-    const access = request.headers.get("x-beebizy-pitch-access") ?? "";
+    const grant = request.headers.get("x-beebizy-pitch-access") ?? "";
+    const access = grant==="account" ? {verifiedEmail:(await requireVerifiedIdentity(request)).email} : grant;
     if (role === "program" && id && !action) {
       if (method === "GET") return json(await competitions.publicCompetition(id));
       if (method === "POST") return json(await competitions.startCompetitionEntry(id, await readBody(request)), 201);
@@ -371,7 +386,7 @@ async function handlePublic(segments: string[], method: string, request: Request
   }
 
   if (segments[0] === "integrations" && segments[1] === "google-calendar") {
-    if (segments[2] === "callback" && method === "GET") return handleGoogleCalendarCallback(request);
+    if (segments[2] === "callback" && method === "GET") return (new URL(request.url).searchParams.get("state")??"").startsWith("agenda.")?finishAttendeeGoogle(request):handleGoogleCalendarCallback(request);
     if (segments[2] === "webhook" && method === "POST") return handleGoogleCalendarWebhook(request);
     if (segments[2] === "maintenance" && method === "GET") {
       const secret = process.env.CRON_SECRET?.trim();
@@ -420,7 +435,9 @@ async function handlePublic(segments: string[], method: string, request: Request
   if (segments[0] === "public" && segments[1] === "events" && segments[2] && method === "POST") {
     if (segments[3] === "registrations") {
       const registration = await repos.publicRegistration(segments[2], await readBody(request));
-      await syncHubSpotRegistrationIfEnabled(registration.ownerId, registration.id);
+      // The RSVP is committed. A CRM outage must not prompt a second submission.
+      waitUntil(Promise.resolve(syncHubSpotRegistrationIfEnabled(registration.ownerId, registration.id))
+        .catch(() => console.warn("PUBLIC_RSVP_CRM_SYNC_FAILED", registration.id)));
       return json(registration, 201);
     }
     if (segments[3] === "volunteers") return json(await repos.publicVolunteerSignup(segments[2], await readBody(request)), 201);
@@ -443,20 +460,20 @@ async function handlePublic(segments: string[], method: string, request: Request
   if (segments[0] === "public" && segments[1] === "events" && segments[2] && method === "GET" && !segments[3]) {
     const shared = await eventByShareToken(segments[2]);
     if (!shared) return json({ error: "This link is no longer active." }, 404);
-    const page = normalizeRegistrationPage(shared.event.registrationPage);
+    const page = publicRegistrationSettings(shared.event.registrationPage);
 
-    const [agenda, tickets, sponsors, volunteerNeeds] = await Promise.all([
-      page.showAgenda ? repos.publicAgenda(shared.event.id) : Promise.resolve([]),
+    const agenda = page.guestAgenda ?? [];
+    const [tickets, sponsors, volunteerNeeds, {document}] = await Promise.all([
       repos.publicTickets(shared.event.id),
       page.showSponsors ? repos.publicSponsors(shared.event.id) : Promise.resolve([]),
       page.showVolunteerSignup ? repos.publicVolunteerNeeds(shared.event.id) : Promise.resolve([]),
+      readEventOperations(shared.event.id),
     ]);
     // Only what the Share section promises is visible. Budgets, vendors, guest lists and
     // bids are not in this payload at all, rather than filtered out in the client. The
     // agenda and tickets ride along because the guest has no session to fetch them with.
-    const { document } = await readEventOperations(shared.event.id);
     const apparelSettings = { questionIds: document.apparel.questionIds, cutoffAt: document.apparel.cutoffAt };
-    return json({ event: shared.event, agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
+    return json({ event: { ...shared.event, registrationPage: page }, ...(shared.conferencePublished ? { conferencePublished: true, conferenceLogo: shared.conferenceLogo || undefined } : {}), agenda, tickets, sponsors, volunteerNeeds, timeZone: shared.timeZone, apparelSettings });
   }
   if (segments[0] === "public" && segments[1] === "floorplans" && segments[2] && method === "GET") {
     const shared = await repos.publicFloorplan(segments[2]);
@@ -753,6 +770,14 @@ export function requireScopedRoute(
   // workspace-wide currency, time zone or branding.
   if (resource === "settings" && method === "GET") return;
   if (resource === "members" && method === "GET") return;
+  if (resource === "conferences") {
+    if (!resourceId && method === "GET") return;
+    if (resourceId !== eventId) throw new HttpError(404, "That conference is not available.");
+    // Conference endpoints check either delegated event management or the verified
+    // caller's own access request. Team permission changes still require an owner.
+    return;
+  }
+  if (resource === "editor-drafts" && resourceId?.match(/evt_conference_[0-9a-f-]{36}/)?.[0] === eventId) return;
 
   if (resource === "events") {
     if (!resourceId && method === "GET") return;
@@ -804,7 +829,13 @@ async function handleAuthed(
   requireScopedRoute(ctx, segments, method, body, url);
 
   switch (resource) {
+    case "conferences": return authenticatedConferenceRequest(ctx,segments,method,request,body);
     case "competitions": {
+      if(a && b==="judge-requests" && !c && method==="GET"){
+        const {pendingJudges}=await import("../src/server/pitchProfiles.ts");
+        return json(await pendingJudges(ctx,a));
+      }
+      if (a && b === "plan" && !c && method === "PUT") return json(await competitions.saveCompetitionPlan(ctx, a, body));
       if(a&&b==="automation"){
         if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));
         if(!c&&method==="PUT")return json(await competitionAutomation.saveCompetitionAutomation(ctx,a,body));
@@ -834,6 +865,7 @@ async function handleAuthed(
         workspaceId: ctx.workspaceId,
         role: ctx.role,
         canReviewFeedback: isBeebizyOperator(ctx.email),
+        canManageClientPricing: canManageClientPricing(ctx),
         experience: ctx.experience ?? accountExperienceForEmail(ctx.email),
         canSwitchExperience: canSwitchAccountExperience(ctx.email),
         eventScope: ctx.eventScopeId
@@ -897,7 +929,7 @@ async function handleAuthed(
         }).parse(body);
         const event = await repos.events.get(ctx, input.eventId);
         if (!event) throw new HttpError(404, "This event no longer exists.");
-        const agenda = await repos.runOfShow.list(ctx, input.eventId);
+        const agenda = publicRegistrationSettings(event.registrationPage).guestAgenda ?? [];
         return json(await generateRegistrationCopy({ event, agenda, current: input, userId: ctx.userId }));
       }
       if (a === "post-event-copy" && method === "POST") {

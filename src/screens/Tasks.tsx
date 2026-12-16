@@ -55,6 +55,7 @@ function TaskRow({ task }: { task: OpenTask }) {
     <li className="flex items-start gap-3 px-5 py-2.5">
       <Checkbox
         checked={false}
+        disabled={update.isPending}
         aria-label={`Mark “${task.title}” complete`}
         className="mt-0.5"
         onCheckedChange={(checked) => {
@@ -84,7 +85,7 @@ function TaskRow({ task }: { task: OpenTask }) {
           <Pill>{task.category}</Pill>
           {task.assignedTo ? <span className="text-xs text-muted-foreground">{task.assignedTo}</span> : null}
           <Link
-            href={eventSectionHref(task.eventId, "plan")}
+            href={`${eventSectionHref(task.eventId, "plan")}?task=${encodeURIComponent(task.id)}`}
             className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
             {task.eventTitle} · {when(task.eventDate)}

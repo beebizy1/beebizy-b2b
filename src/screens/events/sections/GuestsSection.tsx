@@ -552,6 +552,16 @@ export default function GuestsSection({ event }: { event: Event }) {
   const [segmentFilter, setSegmentFilter] = useState<string | null>(null);
   const [organizationFilter, setOrganizationFilter] = useState<string | null>(null);
   const [editingRegistration, setEditingRegistration] = useState<RegistrationWithGuest | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const target = url.searchParams.get("editRegistration");
+    if (!target || !registrations) return;
+    const row = registrations.find(item => item.id === target);
+    if (row) setEditingRegistration(row);
+    url.searchParams.delete("editRegistration");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [registrations]);
+
 
   const counts = useMemo(() => {
     const rows = registrations ?? [];
@@ -1010,7 +1020,7 @@ export default function GuestsSection({ event }: { event: Event }) {
         <EditRegistrationDialog
           key={editingRegistration.id}
           row={editingRegistration}
-          headers={headers}
+          headers={headers.some(header => spreadsheetFieldKind(header) === "email") ? headers : [...headers, "Email Address"]}
           eventId={event.id}
           onClose={() => setEditingRegistration(null)}
         />

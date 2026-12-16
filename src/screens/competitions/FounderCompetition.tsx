@@ -17,11 +17,13 @@ import { useData } from "@/data/provider";
 import { useCompetitionDraft } from "@/hooks/useCompetitionDraft";
 import {
   entryDocumentRecoverySchema,
+  scuTracks,
+  scuTrackQuestion,
   type FounderCompetitionPortal,
   type CompetitionEntryDocument,
   type CompetitionEntry,
 } from "@/data/competitions";
-import { Field, DraftBar, ExternalLink } from "./Fields";
+import { Field, DraftBar, ExternalLink, inputClass } from "./Fields";
 import {
   CompetitionFrame,
   CompetitionIntro,
@@ -29,11 +31,21 @@ import {
   Journey,
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
+import { PitchVideo } from "./PitchVideo";
 
-export function FounderCompetition({ id }: { id: string }) {
+export function FounderCompetition({
+  id,
+  account = false,
+}: {
+  id: string;
+  account?: boolean;
+}) {
   const adapter = useData();
-  const access =
-    accessToken() || localStorage.getItem(`beebizy:pitch-private:${id}`) || "";
+  const access = account
+    ? "account"
+    : accessToken() ||
+      localStorage.getItem(`beebizy:pitch-private:${id}`) ||
+      "";
   const query = useQuery({
     queryKey: ["pitch-founder", adapter.cacheScope, id, access],
     queryFn: () => adapter.competitions.founder(id, access),
@@ -95,6 +107,9 @@ function FounderEditor({
   );
   const d = edit.document,
     locked = !!e.submittedAt;
+  const requiresMaterials = portal.program.config.questions.some(
+    (q) => q.id === scuTrackQuestion,
+  );
   const checks = [
     { label: "Your details", complete: !!d.name.trim() && !!d.venture.trim() },
     {
@@ -105,8 +120,10 @@ function FounderEditor({
     },
     {
       label: "Video and deck links",
-      complete: !!d.videoUrl || !!d.deckUrl,
-      optional: true,
+      complete: requiresMaterials
+        ? !!d.videoUrl && !!d.deckUrl
+        : !!d.videoUrl || !!d.deckUrl,
+      optional: !requiresMaterials,
     },
   ];
   const ready = checks.filter((c) => !c.optional).every((c) => c.complete);
@@ -152,7 +169,9 @@ function FounderEditor({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(
-        `${location.origin}/pitch/application/${e.id}#access=${access}`,
+        access === "account"
+          ? `${location.origin}/buzzpitch/startup/work/${e.id}`
+          : `${location.origin}/pitch/application/${e.id}#access=${access}`,
       );
       setCopied(true);
     } catch {
@@ -338,35 +357,78 @@ function FounderEditor({
                         with an asterisk.
                       </p>
                     </div>
-                    {portal.program.config.questions.map((q) => (
-                      <Field
-                        key={q.id}
-                        label={q.label + (q.required ? " *" : " (optional)")}
-                        value={d.answers[q.id] ?? ""}
-                        multiline
-                        onChange={(value) =>
-                          edit.setDocument({
-                            ...d,
-                            answers: { ...d.answers, [q.id]: value },
-                          })
-                        }
-                      />
-                    ))}
+                    {portal.program.config.questions.map((q) =>
+                      q.id === scuTrackQuestion ? (
+                        <label
+                          key={q.id}
+                          className="block space-y-2 text-sm font-semibold"
+                        >
+                          {q.label} *
+                          <select
+                            className={inputClass}
+                            value={d.answers[q.id] ?? ""}
+                            onChange={(e) =>
+                              edit.setDocument({
+                                ...d,
+                                answers: {
+                                  ...d.answers,
+                                  [q.id]: e.target.value,
+                                },
+                              })
+                            }
+                          >
+                            <option value="">Choose your track</option>
+                            {scuTracks.map((track) => (
+                              <option key={track}>{track}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <Field
+                          key={q.id}
+                          label={q.label + (q.required ? " *" : " (optional)")}
+                          value={d.answers[q.id] ?? ""}
+                          multiline
+                          onChange={(value) =>
+                            edit.setDocument({
+                              ...d,
+                              answers: { ...d.answers, [q.id]: value },
+                            })
+                          }
+                        />
+                      ),
+                    )}
                     <div className="border-t border-hairline pt-6">
                       <h3 className="mb-4 text-sm font-semibold">
                         Bring your pitch to life
                       </h3>
                       <div className="space-y-5">
                         <Field
-                          label="Pitch video link (optional)"
+                          label={
+                            requiresMaterials
+                              ? "Pitch video link *"
+                              : "Pitch video link (optional)"
+                          }
                           value={d.videoUrl}
                           onChange={(videoUrl) =>
                             edit.setDocument({ ...d, videoUrl })
                           }
-                          help="Paste a complete https:// link and check that your judges can open it."
+                          help="Paste an https:// link. YouTube, Vimeo, Loom, Google Drive and direct video files can play here if sharing allows it. Make sure judges have permission to watch."
                         />
+                        {d.videoUrl && (
+                          <PitchVideo
+                            key={d.videoUrl}
+                            url={d.videoUrl}
+                            venture={d.venture}
+                            preview
+                          />
+                        )}
                         <Field
-                          label="Pitch deck link (optional)"
+                          label={
+                            requiresMaterials
+                              ? "Pitch deck link *"
+                              : "Pitch deck link (optional)"
+                          }
                           value={d.deckUrl}
                           onChange={(deckUrl) =>
                             edit.setDocument({ ...d, deckUrl })

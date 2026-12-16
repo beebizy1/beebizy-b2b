@@ -15,9 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { ErrorNotice, LoadingRows, Panel, PanelHeader, PageHeader } from "@/components/primitives";
-import { useEvents, useCreateVendor, useUpdateVendor, useVendor } from "@/data/hooks";
+import { useMe, useEvents, useCreateVendor, useUpdateVendor, useVendor } from "@/data/hooks";
 import { centsFromInput } from "@/data/money";
-import { useWorkspaceProfile } from "@/app/useWorkspaceProfile";
 import { usePrivateEditorDraft } from "@/hooks/usePrivateEditorDraft";
 import { GuestDraftStatus } from "@/components/GuestDraftStatus";
 import { VENDOR_CATEGORIES } from "@/data/entities";
@@ -27,7 +26,7 @@ export default function VendorForm({ id }: { id?: string }) {
   const createVendor = useCreateVendor();
   const updateVendor = useUpdateVendor();
   const {data: events} = useEvents();
-  const planner = useWorkspaceProfile().kind === "planner";
+  const showClientPricing = useMe().data?.canManageClientPricing === true;
   const { data: existingVendor, isLoading, isError, error, refetch } = useVendor(id ?? "");
   const query = new URLSearchParams(window.location.search);
   const formInitial={name:"",category:"Catering",description:"",contactEmail:"",contactPhone:"",website:"",city:"",state:"",eventId:query.get("eventId")?.trim()||"",cost:"",charge:"",requestId:crypto.randomUUID()};
@@ -87,7 +86,7 @@ export default function VendorForm({ id }: { id?: string }) {
             formEvent.preventDefault();
             setTouched(true);
             if (nameProblem || draftState.remote) return;
-            if(!id&&eventId&&[cost,...(planner?[charge]:[])].some(value=>value.trim()&&(centsFromInput(value)===null||(centsFromInput(value)??0)<0))){toast({title:"Enter a valid cost",description:"Use a nonnegative amount, or leave it blank until you have a quote."});return;}
+            if(!id&&eventId&&[cost,...(showClientPricing?[charge]:[])].some(value=>value.trim()&&(centsFromInput(value)===null||(centsFromInput(value)??0)<0))){toast({title:"Enter a valid cost",description:"Use a nonnegative amount, or leave it blank until you have a quote."});return;}
             const expected={...draft};
             void (async () => {
               try {
@@ -103,7 +102,7 @@ export default function VendorForm({ id }: { id?: string }) {
                 };
                 const vendor = id
                   ? await updateVendor.mutateAsync({ id, patch: details })
-                  : await createVendor.mutateAsync({...details,requestId:draft.requestId,eventId:eventId||null,feeCents:centsFromInput(cost),clientChargeCents:planner?centsFromInput(charge):null});
+                  : await createVendor.mutateAsync({...details,requestId:draft.requestId,eventId:eventId||null,feeCents:centsFromInput(cost),...(showClientPricing ? { clientChargeCents: centsFromInput(charge) } : {})});
                 recovery.complete(expected,formInitial);
                 toast({
                   title: id ? "Vendor updated" : eventId ? "Vendor added to the event" : "Vendor added",
@@ -122,7 +121,7 @@ export default function VendorForm({ id }: { id?: string }) {
         >
           <GuestDraftStatus state={{...draftState,message:draftState.message.replace("guest details","vendor details").replace("guest draft","vendor draft").replace("Submit to apply these details.","Choose Add vendor or Save changes to apply them.")}} recovery={recovery}/>
           <fieldset disabled={createVendor.isPending||updateVendor.isPending} className="min-w-0 space-y-5">
-          {!id ? <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/10 p-4"><label className="block space-y-2 text-sm font-semibold">Add to an event<select className="block h-11 w-full rounded-lg border border-input bg-white px-3" value={eventId} onChange={e=>setEventId(e.target.value)}><option value="">Directory only: choose an event later</option>{events?.map(event=><option value={event.id} key={event.id}>{event.title}</option>)}</select></label><p className="text-xs text-muted-foreground">An event booking appears automatically in Run of Show, Checklist, Budget and Payments. A directory-only vendor is not assigned to any event.</p>{eventId?<div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-sm">Vendor cost<Input inputMode="decimal" value={cost} onChange={e=>setCost(e.target.value)} placeholder="0.00"/></label>{planner?<label className="space-y-1 text-sm">Client charge<Input inputMode="decimal" value={charge} onChange={e=>setCharge(e.target.value)} placeholder="0.00"/></label>:null}</div>:null}</div>:null}
+          {!id ? <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/10 p-4"><label className="block space-y-2 text-sm font-semibold">Add to an event<select className="block h-11 w-full rounded-lg border border-input bg-white px-3" value={eventId} onChange={e=>setEventId(e.target.value)}><option value="">Directory only: choose an event later</option>{events?.map(event=><option value={event.id} key={event.id}>{event.title}</option>)}</select></label><p className="text-xs text-muted-foreground">An event booking appears automatically in Run of Show, Checklist, Budget and Payments. A directory-only vendor is not assigned to any event.</p>{eventId?<div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-sm">Vendor cost<Input inputMode="decimal" value={cost} onChange={e=>setCost(e.target.value)} placeholder="0.00"/></label>{showClientPricing?<label className="space-y-1 text-sm">Client charge<Input inputMode="decimal" value={charge} onChange={e=>setCharge(e.target.value)} placeholder="0.00"/></label>:null}</div>:null}</div>:null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="vendor-name">Name</Label>

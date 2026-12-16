@@ -1,3 +1,4 @@
+import { conferenceHttp } from "./conference";
 import { competitionHttp } from "./competitions";
 /**
  * The `DataAdapter` implementation that talks to the API.
@@ -150,7 +151,7 @@ function codeFor(status: number): DataError["code"] {
   }
 }
 
-function createClient({ getToken, getOrgId, getWorkspaceId, baseUrl = "/api" }: HttpAdapterOptions) {
+export function createClient({ getToken, getOrgId, getWorkspaceId, baseUrl = "/api" }: HttpAdapterOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const token = await getToken();
     if (!token) throw new DataError("unauthenticated", "Your session has expired. Sign in again.");
@@ -220,6 +221,14 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
   const client = createClient(options);
   const publicRequest = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     let response: Response;
+    const headers = new Headers(init.headers);
+    headers.set("content-type","application/json");
+    if(path.startsWith("/public/competitions/") && headers.get("x-beebizy-pitch-access")==="account"){
+      const token=await options.getToken();
+      if(!token)throw new DataError("unauthenticated","Sign in again to open your pitch workspace.");
+      headers.set("authorization",`Bearer ${token}`);
+      init={...init,headers:Object.fromEntries(headers.entries())};
+    }
     try {
       response = await fetch(`${options.baseUrl ?? "/api"}${path}`, {
         ...init,
@@ -228,8 +237,13 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
     } catch {
       throw new DataError("unavailable", "Couldn't reach the server. Check your connection.");
     }
-    const text = await response.text();
-    const payload = text ? (JSON.parse(text) as unknown) : null;
+    let payload: unknown;
+    try {
+      const text = await response.text();
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      throw new DataError("unavailable", "The service is temporarily unavailable. Please try again.");
+    }
     if (!response.ok) {
       const message = payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error: unknown }).error)
@@ -262,6 +276,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
   return {
     kind: "postgres",
     competitions: competitionHttp(client, publicRequest),
+    conferenceWorkflow: conferenceHttp(client, publicRequest),
     cacheScope: options.cacheScope,
     eventOperations: {
       addSizeQuestion: (eventId, kind, expectedRevision) => client.post<SizeQuestionSetup>(`/events/${eventId}/operations/size-questions`, { kind, expectedRevision }),
@@ -390,7 +405,11 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
       // deliberately skips the authenticated client.
       getByShareToken: async (token) => {
         try {
-          return await publicRequest<PublicEventPayload>(`/public/events/${token}`);
+          const result = await publicRequest<PublicEventPayload>(`/public/events/${token}`, {
+            signal: AbortSignal.timeout?.(15000),
+          });
+          if (!result?.event) throw new DataError("unavailable", "The event could not load. Please try again.");
+          return result;
         } catch (error) {
           if (error instanceof DataError && error.code === "not-found") return null;
           throw error;

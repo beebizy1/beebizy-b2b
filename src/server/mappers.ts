@@ -96,7 +96,7 @@ export function toEvent(
     locationId: row.locationId,
     locationRecord: location,
     capacity: row.capacity,
-    status: row.status,
+    status: row.shareToken && row.status === "draft" ? "published" : row.status,
     category: row.category,
     imageUrl: row.imageUrl,
     registrationCount: extras.registrationCount ?? 0,
@@ -266,6 +266,7 @@ export function toRfpInvitation(
 export function toEventVendor(
   row: InferSelectModel<typeof s.eventVendors>,
   vendor: InferSelectModel<typeof s.vendors> | null,
+  includeClientPricing = false,
 ): EventVendor {
   return {
     id: row.id,
@@ -274,7 +275,7 @@ export function toEventVendor(
     notes: row.notes,
     status: row.status,
     feeCents: row.feeCents,
-    clientChargeCents: row.clientChargeCents,
+    clientChargeCents: includeClientPricing ? row.clientChargeCents : null,
     arrivalTime: row.arrivalTime,
     serviceTime: row.serviceTime,
     departureTime: row.departureTime,

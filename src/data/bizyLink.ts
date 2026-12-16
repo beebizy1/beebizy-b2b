@@ -16,7 +16,10 @@ export interface BizyPublicPayload {
 }
 export async function bizyPublicRequest<T>(path: string, body?: unknown, method: "POST" | "PUT" = "POST"): Promise<T> {
   const response = await fetch(`/api/public/bizy/${path}`, { method: body === undefined ? "GET" : method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ?? "Your Bizy Link could not load.");
+  const payload: unknown = await response.json();
+  if (!response.ok) {
+    const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string" ? payload.error : "Your Bizy Link could not load.";
+    throw new Error(message);
+  }
   return payload as T;
 }

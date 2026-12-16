@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import type { Event, RunOfShowItem } from "../data/entities.ts";
+import type { Event } from "../data/entities.ts";
+import type { GuestAgendaItem } from "../data/registrationPage.ts";
 import {
   buildPostEventCopyFallback,
   buildRegistrationCopyFallback,
@@ -24,11 +25,11 @@ const postEventCopySchema = z.object({
 
 export async function generateRegistrationCopy(input: {
   event: Event;
-  agenda: RunOfShowItem[];
+  agenda: GuestAgendaItem[];
   current: Partial<Pick<RegistrationCopySuggestion, "aboutHeading" | "aboutBody" | "agendaIntroduction">>;
   userId: string;
 }): Promise<RegistrationCopySuggestion> {
-  const sortedAgenda = [...input.agenda].sort((left, right) => left.dayNumber - right.dayNumber || left.startTime.localeCompare(right.startTime) || left.sortOrder - right.sortOrder);
+  const sortedAgenda = [...input.agenda].sort((left, right) => left.dayNumber - right.dayNumber || left.startTime.localeCompare(right.startTime));
   const fallback = buildRegistrationCopyFallback(input.event, sortedAgenda, input.current);
   const configured = plannerModel({ effort: "low", feature: "registration-copy", user: input.userId });
   if (!configured) return fallback;

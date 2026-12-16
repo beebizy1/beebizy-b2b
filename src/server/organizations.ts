@@ -1,14 +1,13 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { normalizeWorkspaceProfile, organizationSignInPath, workspaceProfileSchema, type OrganizationSummary, type OrganizationWorkspace } from "../data/workspaceProfile.ts";
-import { registrationGuestDraftSchema, type RegistrationGuestDraft } from "../data/registrationGuestDraft.ts";
+import { privateEditorDraftKeySchema, registrationGuestDraftSchema, type RegistrationGuestDraft } from "../data/registrationGuestDraft.ts";
 import { db } from "./db.ts";
 import { HttpError, requireBeebizyOperator, type RequestContext } from "./auth.ts";
 import { operatorDrafts, workspaces, workspaceMembers, workspaceInvites, events } from "./schema.ts";
 
 const profileInput = z.object({ name: z.string().trim().min(1).max(150), profile: workspaceProfileSchema });
 const draftKey = z.string().regex(/^(new-organization|workspace-ws_[a-zA-Z0-9_-]+)$/).max(160);
-const editorKey = z.string().regex(/^(?:vendor-[a-zA-Z0-9_-]{1,120}|competition-(?:new|(?:judge|message)-[a-zA-Z0-9_-]{1,100}))$/);
 
 function summary(row: typeof workspaces.$inferSelect): OrganizationWorkspace {
   return { id: row.id, name: row.name, profile: normalizeWorkspaceProfile(row.productProfile), revision: row.profileRevision, updatedAt: row.updatedAt?.toISOString() ?? "", signInPath: organizationSignInPath(row.id) };
@@ -91,12 +90,12 @@ export async function saveOperatorDraft(ctx: RequestContext, key: string, raw: u
 
 /** Personal drafts are scoped to both the verified user and current organization. */
 export async function getPrivateEditorDraft(ctx:RequestContext,key:string):Promise<RegistrationGuestDraft|null>{
-  editorKey.parse(key);
+  privateEditorDraftKeySchema.parse(key);
   const [row]=await db.select({draft:operatorDrafts.draft}).from(operatorDrafts).where(and(eq(operatorDrafts.userId,ctx.userId),eq(operatorDrafts.key,`${ctx.workspaceId}:${key}`))).limit(1);
   return row?.draft??null;
 }
 export async function savePrivateEditorDraft(ctx:RequestContext,key:string,raw:unknown):Promise<RegistrationGuestDraft>{
-  editorKey.parse(key);const draft=registrationGuestDraftSchema.parse(raw);
+  privateEditorDraftKeySchema.parse(key);const draft=registrationGuestDraftSchema.parse(raw);
   if(draft.revision>Date.now()+300_000)throw new HttpError(400,"Your device clock is ahead. Your draft stays on this device.");
   const [row]=await db.insert(operatorDrafts).values({userId:ctx.userId,key:`${ctx.workspaceId}:${key}`,draft}).onConflictDoUpdate({target:[operatorDrafts.userId,operatorDrafts.key],set:{draft,updatedAt:new Date()},setWhere:sql`coalesce((${operatorDrafts.draft}->>'revision')::bigint,0)<${draft.revision}`}).returning({draft:operatorDrafts.draft});
   return row?.draft??(await getPrivateEditorDraft(ctx,key))!;
