@@ -29,6 +29,7 @@ import {
   CompetitionConfirmation,
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
+import { PitchVideo } from "./PitchVideo";
 
 export function JudgeCompetition({
   id,
@@ -272,6 +273,13 @@ function JudgeReviewEditor({
         </div>
         <p>{e.document.name}</p>
       </div>
+      {e.document.videoUrl && (
+        <PitchVideo
+          key={e.document.videoUrl}
+          url={e.document.videoUrl}
+          venture={e.document.venture}
+        />
+      )}
       <nav className="comp-section-nav !mb-0" aria-label="Pitch review">
         <button
           aria-current={tab === "pitch" ? "step" : undefined}
@@ -296,9 +304,6 @@ function JudgeReviewEditor({
       {tab === "pitch" ? (
         <div className="comp-section-body">
           <div className="mb-6 flex flex-wrap gap-4">
-            <ExternalLink href={e.document.videoUrl}>
-              Watch pitch video
-            </ExternalLink>
             <ExternalLink href={e.document.deckUrl}>
               Open pitch deck
             </ExternalLink>

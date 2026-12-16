@@ -31,6 +31,7 @@ import {
   Journey,
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
+import { PitchVideo } from "./PitchVideo";
 
 export function FounderCompetition({
   id,
@@ -412,8 +413,16 @@ function FounderEditor({
                           onChange={(videoUrl) =>
                             edit.setDocument({ ...d, videoUrl })
                           }
-                          help="Paste a complete https:// link and check that your judges can open it."
+                          help="Paste an https:// link. YouTube, Vimeo, Loom, Google Drive and direct video files can play here if sharing allows it. Make sure judges have permission to watch."
                         />
+                        {d.videoUrl && (
+                          <PitchVideo
+                            key={d.videoUrl}
+                            url={d.videoUrl}
+                            venture={d.venture}
+                            preview
+                          />
+                        )}
                         <Field
                           label={
                             requiresMaterials
