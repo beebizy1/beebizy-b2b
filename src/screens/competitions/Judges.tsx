@@ -1,3 +1,7 @@
+import { useAuth } from "@clerk/react";
+import { useQuery } from "@tanstack/react-query";
+import { createClient } from "@/data/http/adapter";
+import type { JudgeRequest } from "@/data/pitchProfiles";
 import { useState } from "react";
 import { Copy } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/primitives";
@@ -25,7 +29,8 @@ export default function Judges({
   busy: boolean;
   act: (f: () => Promise<unknown>) => Promise<void>;
 }) {
-  const repo = useData().competitions;
+  const adapter = useData();
+  const repo = adapter.competitions;
   const recovery = usePrivateEditorDraft(`competition-judge-${s.program.id}`, {
     name: "",
     email: "",
@@ -61,12 +66,38 @@ export default function Judges({
   const [round, setRound] = useState<CompetitionRound>("virtual");
   return (
     <div className="comp-judges-layout">
+      {adapter.kind === "postgres" && (
+        <JudgeRequests
+          snapshot={s}
+          busy={busy}
+          choose={(request) => {
+            if (
+              (name || email || conflicts.length) &&
+              !window.confirm(
+                "Replace the judge details in the invitation form with this request?",
+              )
+            )
+              return;
+            recovery.setDraft({
+              name: request.name,
+              email: request.email,
+              virtual: "true",
+              live: "false",
+              conflicts: "[]",
+            });
+            setLink("");
+            document
+              .getElementById("judge-invite-fields")
+              ?.scrollIntoView({ block: "center" });
+          }}
+        />
+      )}
       <Panel>
         <PanelHeader
           title="Invite a judge"
           description="Create a private link and an invitation draft. Review and send it in Messages."
         />
-        <div className="space-y-4 p-5">
+        <div id="judge-invite-fields" className="space-y-4 p-5">
           <EditorDraftStatus
             state={recovery.state}
             recovery={recovery.recovery}
@@ -125,7 +156,7 @@ export default function Judges({
               })
             }
           >
-            Create judge link
+            Approve and create judge link
           </Button>
           {link ? (
             <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/10 p-4">
@@ -300,5 +331,64 @@ export default function Judges({
         }}
       />
     </div>
+  );
+}
+
+function JudgeRequests({
+  snapshot,
+  busy,
+  choose,
+}: {
+  snapshot: CompetitionSnapshot;
+  busy: boolean;
+  choose: (request: JudgeRequest) => void;
+}) {
+  const { getToken } = useAuth();
+  const { cacheScope } = useData();
+  const id = snapshot.program.id;
+  const requests = useQuery({
+    queryKey: ["judge-requests", cacheScope, id],
+    queryFn: () =>
+      createClient({ getToken: () => getToken(), cacheScope }).get<
+        JudgeRequest[]
+      >("/competitions/" + id + "/judge-requests"),
+    refetchInterval: 15000,
+  });
+  const pending = requests.data?.filter(
+    (r) => !snapshot.judges.some((j) => j.email.toLowerCase() === r.email),
+  );
+  if (requests.isError)
+    return (
+      <div className="lg:col-span-2" role="alert">
+        Could not load judge requests.{" "}
+        <button onClick={() => void requests.refetch()}>Retry</button>
+      </div>
+    );
+  if (!pending?.length) return null;
+  return (
+    <Panel className="lg:col-span-2">
+      <PanelHeader
+        title="Judge requests"
+        description="Review each profile, select the rounds and check conflicts before granting access."
+      />
+      {pending.map((r) => (
+        <div
+          key={r.email}
+          className="flex flex-wrap items-center justify-between gap-3 border-t p-5"
+        >
+          <div className="min-w-0 max-w-2xl space-y-1 break-words text-sm">
+            <strong>
+              {r.name} · {r.organization}
+            </strong>
+            <p>{r.email}</p>
+            <p>{r.focus}</p>
+            <p className="text-muted-foreground">{r.bio}</p>
+          </div>
+          <Button disabled={busy} variant="outline" onClick={() => choose(r)}>
+            Review request
+          </Button>
+        </div>
+      ))}
+    </Panel>
   );
 }

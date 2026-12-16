@@ -8,12 +8,17 @@ import {
 } from "../data/competitions.ts";
 import { db } from "./db.ts";
 import { competitionEntries, competitionJudges } from "./schema.ts";
-import { founderGrant, judgeGrant, error } from "./competitionAccess.ts";
+import {
+  type ParticipantAccess,
+  founderGrant,
+  judgeGrant,
+  error,
+} from "./competitionAccess.ts";
 
 async function save(
   role: "founder" | "judge",
   recordId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
   share: boolean,
 ): Promise<CompetitionSurveyDraft> {
@@ -67,7 +72,7 @@ async function save(
 export async function saveCompetitionSurveyDraft(
   role: "founder" | "judge",
   recordId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   return save(role, recordId, access, raw, false);
@@ -75,7 +80,7 @@ export async function saveCompetitionSurveyDraft(
 export async function saveCompetitionSurvey(
   role: "founder" | "judge",
   recordId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   const input = z

@@ -32,10 +32,19 @@ import {
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
 
-export function FounderCompetition({ id }: { id: string }) {
+export function FounderCompetition({
+  id,
+  account = false,
+}: {
+  id: string;
+  account?: boolean;
+}) {
   const adapter = useData();
-  const access =
-    accessToken() || localStorage.getItem(`beebizy:pitch-private:${id}`) || "";
+  const access = account
+    ? "account"
+    : accessToken() ||
+      localStorage.getItem(`beebizy:pitch-private:${id}`) ||
+      "";
   const query = useQuery({
     queryKey: ["pitch-founder", adapter.cacheScope, id, access],
     queryFn: () => adapter.competitions.founder(id, access),
@@ -159,7 +168,9 @@ function FounderEditor({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(
-        `${location.origin}/pitch/application/${e.id}#access=${access}`,
+        access === "account"
+          ? `${location.origin}/buzzpitch/startup/work/${e.id}`
+          : `${location.origin}/pitch/application/${e.id}#access=${access}`,
       );
       setCopied(true);
     } catch {

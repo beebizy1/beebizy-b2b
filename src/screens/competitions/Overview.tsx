@@ -1,3 +1,5 @@
+import { profilePath, type ProfileRole } from "@/data/pitchProfiles";
+import { useData } from "@/data/provider";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -21,6 +23,8 @@ export default function Overview({
     section: "Setup" | "Applications" | "Judges" | "Automation" | "Messages",
   ) => void;
 }) {
+  const adapter = useData();
+  const [copiedProfile, setCopiedProfile] = useState<ProfileRole>();
   const [copied, setCopied] = useState(false),
     [error, setError] = useState("");
   const entries = s.entrySummaries.filter((e) => e.submittedAt);
@@ -122,6 +126,55 @@ export default function Overview({
             </div>
           </div>
         </section>
+        {adapter.kind === "postgres" && (
+          <section className="mt-7">
+            <h2 className="font-bold">BuzzPitch signup links</h2>
+            <p className="comp-note">
+              {c.published
+                ? "Share the matching link to apply or request judge access."
+                : "These links create profiles. Publish the competition to get links specific to this event."}
+            </p>
+            {(["startup", "judge"] as const).map((role) => {
+              const url =
+                location.origin +
+                profilePath(
+                  role,
+                  c.published ? s.program.publicToken : undefined,
+                );
+              const name = role === "judge" ? "Judge" : "Startup";
+              return (
+                <div className="comp-link-row" key={role}>
+                  <a
+                    className="font-semibold underline underline-offset-4"
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {name} signup
+                  </a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        setCopiedProfile(role);
+                        setError("");
+                      } catch {
+                        setError("Open the signup link and copy its address.");
+                      }
+                    }}
+                  >
+                    {copiedProfile === role
+                      ? "Copied"
+                      : "Copy " + role + " link"}
+                  </Button>
+                </div>
+              );
+            })}
+          </section>
+        )}
         <section className="mt-8">
           <h2 className="mb-4 text-sm font-semibold">
             The competition journey

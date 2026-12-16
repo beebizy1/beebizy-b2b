@@ -1,3 +1,4 @@
+import { profilePath } from "@/data/pitchProfiles";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -81,9 +82,16 @@ export default function PublicCompetition({ token }: { token: string }) {
             <>
               <FileText size={25} className="mb-5" aria-hidden="true" />
               <h2>Your pitch starts here</h2>
+              {adapter.kind === "postgres" && (
+                <Button asChild className="my-3 w-full">
+                  <a href={profilePath("startup", token)}>
+                    Continue with a startup profile
+                  </a>
+                </Button>
+              )}
               <p>
-                Start with your name and email. You can finish the application
-                at your own pace before the deadline.
+                Start with your name and email as a guest. You can finish the
+                application at your own pace before the deadline.
               </p>
               <form
                 onSubmit={async (event) => {

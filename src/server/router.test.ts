@@ -10,6 +10,7 @@ vi.mock("./bizyLink", () => ({ createBizyPartner: vi.fn(), listBizyPartners: vi.
 
 vi.mock("./auth", () => ({
   authorize: vi.fn(),
+  requireVerifiedIdentity: vi.fn(),
   requireBeebizyOperator: vi.fn(),
   HttpError: class HttpError extends Error {
     constructor(public status: number, message: string) {
@@ -1696,6 +1697,17 @@ describe("guided size setup endpoint", () => {
 
 
 describe("competition API boundaries",()=>{
+ it("requires an authenticated primary address for the account path", async()=>{
+   const auth=await import("./auth");
+   const service=await import("./competitions");
+   const request=()=>new Request("http://localhost/api/public/competitions/judge/entry?email=wrong@example.com",{headers:{"x-beebizy-pitch-access":"account"}});
+   vi.mocked(auth.requireVerifiedIdentity).mockRejectedValueOnce(new HttpError(401,"Sign in"));
+   expect((await handleRequest(request())).status).toBe(401);
+   vi.mocked(auth.requireVerifiedIdentity).mockResolvedValueOnce({userId:"verified",email:"participant@example.com",clerkOrgId:null});
+   vi.mocked(service.judgeCompetitionPortal).mockResolvedValueOnce({} as never);
+   expect((await handleRequest(request())).status).toBe(200);
+   expect(service.judgeCompetitionPortal).toHaveBeenCalledWith("entry",{verifiedEmail:"participant@example.com"},undefined);
+ });
  it("routes workflow approval with organizer scope and excludes event-only collaborators",async()=>{
   const service=await import("./competitionAutomationStore");const jobs=await import("./competitionAutomationJobs");const context={userId:"owner",workspaceId:"company",role:"owner" as const,email:null};vi.mocked(authorize).mockResolvedValue(context);vi.mocked(service.getCompetitionAutomation).mockResolvedValue({enabled:true} as never);
   const body={revision:3,programRevision:7,consent:true};const request=()=>new Request("http://localhost/api/competitions/program/automation/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});

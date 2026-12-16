@@ -16,7 +16,7 @@ import { queueCompetitionAutomation, wakeCompetitionAutomation } from "../src/se
  * it, and because 300s is plenty for a request that should take 50ms.
  */
 
-import { authorize, HttpError, requireBeebizyOperator, type RequestContext } from "../src/server/auth.ts";
+import { authorize, requireVerifiedIdentity, HttpError, requireBeebizyOperator, type RequestContext } from "../src/server/auth.ts";
 import { accountExperienceForEmail, canSwitchAccountExperience } from "../src/data/accountExperience.ts";
 import { DEFAULT_REGISTRATION_PAGE, publicRegistrationSettings } from "../src/data/registrationPage.ts";
 import { buildUniqueAttendanceReport } from "../src/data/attendanceReport.ts";
@@ -323,9 +323,19 @@ async function handleLead(request: Request): Promise<Response> {
  */
 async function handlePublic(segments: string[], method: string, request: Request): Promise<Response | null> {
   const conferenceResponse=await publicConferenceRequest(segments,method,request);if(conferenceResponse)return conferenceResponse;
+  if(segments[0]==="buzzpitch" && (segments[1]==="startup" || segments[1]==="judge") && segments.length<=3){
+    const user=await requireVerifiedIdentity(request);
+    const {profileHome,saveProfile,joinPitch}=await import("../src/server/pitchProfiles.ts");
+    const role=segments[1];
+    if(!segments[2]&&method==="GET")return json(await profileHome(user,role,new URL(request.url).searchParams.get("program")??undefined));
+    if(!segments[2]&&method==="PUT")return json(await saveProfile(user,role,await readBody(request)));
+    if(segments[2]==="join"&&method==="POST")return json(await joinPitch(user,role,await readBody(request)));
+    return notFound();
+  }
   if (segments[0] === "public" && segments[1] === "competitions") {
     const [, , role, id, action, child] = segments;
-    const access = request.headers.get("x-beebizy-pitch-access") ?? "";
+    const grant = request.headers.get("x-beebizy-pitch-access") ?? "";
+    const access = grant==="account" ? {verifiedEmail:(await requireVerifiedIdentity(request)).email} : grant;
     if (role === "program" && id && !action) {
       if (method === "GET") return json(await competitions.publicCompetition(id));
       if (method === "POST") return json(await competitions.startCompetitionEntry(id, await readBody(request)), 201);
@@ -821,6 +831,10 @@ async function handleAuthed(
   switch (resource) {
     case "conferences": return authenticatedConferenceRequest(ctx,segments,method,request,body);
     case "competitions": {
+      if(a && b==="judge-requests" && !c && method==="GET"){
+        const {pendingJudges}=await import("../src/server/pitchProfiles.ts");
+        return json(await pendingJudges(ctx,a));
+      }
       if (a && b === "plan" && !c && method === "PUT") return json(await competitions.saveCompetitionPlan(ctx, a, body));
       if(a&&b==="automation"){
         if(!c&&method==="GET")return json(await competitionAutomation.getCompetitionAutomation(ctx,a));

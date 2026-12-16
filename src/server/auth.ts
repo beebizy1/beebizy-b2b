@@ -94,9 +94,12 @@ const clerk = secretKey ? createClerkClient({ secretKey }) : null;
 const verifiedEmailCache = new VerifiedEmailCache(5 * 60_000);
 
 /** Verifies the bearer token and the user's primary email before any workspace is resolved. */
-async function requireVerifiedUser(request: Request): Promise<{ userId: string; email: string; clerkOrgId: string | null }> {
+export async function requireVerifiedIdentity(request: Request): Promise<{ userId: string; email: string; clerkOrgId: string | null }> {
   if (!secretKey || !clerk) throw new HttpError(500, "CLERK_SECRET_KEY is not configured on the server.");
 
+  if (!isPrivateBetaHost(new URL(request.url).hostname)) {
+    throw new HttpError(403, "Please use the Beebizy sign-in link.");
+  }
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) throw new HttpError(401, "Missing bearer token.");
@@ -134,7 +137,13 @@ async function requireVerifiedUser(request: Request): Promise<{ userId: string; 
     throw new HttpError(503, `Unable to verify this account: ${detail}`);
   }
 
-  if (!primaryEmail) throw new HttpError(403, "Verify your primary email before opening Beebizy Studio.");
+  if (!primaryEmail) throw new HttpError(403, "Verify your primary email to continue.");
+  return {userId, email: primaryEmail.trim().toLowerCase(), clerkOrgId};
+}
+
+// Participant accounts verify identity independently of Studio membership.
+async function requireVerifiedUser(request: Request) {
+  const {userId, email: primaryEmail, clerkOrgId} = await requireVerifiedIdentity(request);
 
   /*
    * Three ways in, and the third is the one that is easy to forget: already belonging to

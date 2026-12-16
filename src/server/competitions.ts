@@ -1,4 +1,5 @@
 import {
+  type ParticipantAccess,
   hash,
   token,
   id,
@@ -244,7 +245,11 @@ export async function publicCompetition(publicToken: string) {
   if (!row?.config.published) error("This competition is not published.", 404);
   return publicInfo(row);
 }
-export async function startCompetitionEntry(publicToken: string, raw: unknown) {
+export async function startCompetitionEntry(
+  publicToken: string,
+  raw: unknown,
+  venture = "",
+) {
   const input = z
     .object({
       name: z.string().trim().min(1).max(200),
@@ -273,7 +278,7 @@ export async function startCompetitionEntry(publicToken: string, raw: unknown) {
   and (config->>'published')::boolean=true and (config->>'opensAt')::timestamptz<=clock_timestamp() and (config->>'closesAt')::timestamptz>clock_timestamp() returning id
  ), inserted as (
   insert into competition_entries(id,program_id,email,access_hash,document,award)
-  select ${entryId},locked.id,${email},${hash(access)},${JSON.stringify(emptyEntry(input.name, email))}::jsonb,${JSON.stringify(emptyAward())}::jsonb from locked
+  select ${entryId},locked.id,${email},${hash(access)},${JSON.stringify({ ...emptyEntry(input.name, email), venture })}::jsonb,${JSON.stringify(emptyAward())}::jsonb from locked
   on conflict do nothing returning id
  ) select id from inserted`);
   if (!created.rows.length)
@@ -289,7 +294,7 @@ export async function startCompetitionEntry(publicToken: string, raw: unknown) {
 }
 export async function founderCompetitionPortal(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
 ) {
   const { row, p } = await founderGrant(entryId, access);
   const feedback = row.feedbackReleased
@@ -325,7 +330,7 @@ export async function founderCompetitionPortal(
 }
 export async function saveCompetitionEntry(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   const input = z
@@ -384,7 +389,7 @@ export async function saveCompetitionEntry(
 }
 export async function submitCompetitionEntry(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
   origin: string,
 ) {
@@ -429,7 +434,7 @@ export async function submitCompetitionEntry(
         programId: p.id,
         to: row.email,
         subject: `Application received: ${p.config.title}`,
-        text: `Hi ${row.document.name},\n\n${p.config.confirmationMessage}\n\nYour private application: ${origin}/pitch/application/${entryId}#access=${access}`,
+        text: `Hi ${row.document.name},\n\n${p.config.confirmationMessage}\n\nYour private application: ${origin}${typeof access === "string" ? `/pitch/application/${entryId}#access=${access}` : `/buzzpitch/startup/work/${entryId}`}`,
       })
       .onConflictDoNothing();
     await deliverMessage(messageId);
@@ -438,7 +443,7 @@ export async function submitCompetitionEntry(
 }
 export async function saveCompetitionSlides(
   entryId: string,
-  access: string,
+  access: ParticipantAccess,
   raw: unknown,
 ) {
   const { slidesUrl, revision: expectedRevision } = z
@@ -614,7 +619,7 @@ export async function assignCompetitionReview(
 }
 export async function judgeCompetitionPortal(
   judgeId: string,
-  access: string,
+  access: ParticipantAccess,
   reviewId?: string,
 ) {
   const { row, p } = await judgeGrant(judgeId, access);
@@ -681,7 +686,7 @@ export async function judgeCompetitionPortal(
 }
 export async function saveCompetitionReview(
   judgeId: string,
-  access: string,
+  access: ParticipantAccess,
   reviewId: string,
   raw: unknown,
 ) {

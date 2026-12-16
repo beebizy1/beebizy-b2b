@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+const PitchAccount = lazy(() => import("@/screens/competitions/PitchAccount"));
 const Competitions = lazy(() => import("@/screens/competitions/Competitions"));
 const PublicCompetition = lazy(() => import("@/screens/competitions/PublicCompetition"));
 const FounderCompetition = lazy(() => import("@/screens/competitions/PublicCompetition").then(module=>({default:module.FounderCompetition})));
@@ -227,6 +228,8 @@ function Routes() {
       <Route path="/signup" component={SignupPage} />
       <Route path="/signup/*" component={SignupPage} />
 
+      <Route path="/buzzpitch/:role/work/:id">{params=><Suspense fallback={competitionLoading}><PitchAccount role={params.role} workId={params.id}/></Suspense>}</Route>
+      <Route path="/buzzpitch/:role/:token?">{params=><Suspense fallback={competitionLoading}><PitchAccount role={params.role} token={params.token}/></Suspense>}</Route>
       <Route path="/pitch/application/:id">{params=><Suspense fallback={competitionLoading}><FounderCompetition id={params.id}/></Suspense>}</Route>
       <Route path="/pitch/judge/:id">{params=><Suspense fallback={competitionLoading}><JudgeCompetition id={params.id}/></Suspense>}</Route>
       <Route path="/pitch/:token">{params=><Suspense fallback={competitionLoading}><PublicCompetition token={params.token}/></Suspense>}</Route>
@@ -301,7 +304,7 @@ export default function App() {
     return null;
   }
 
-  const demoSession = isDemoSession();
+  const demoSession = isDemoSession() && !window.location.pathname.startsWith("/buzzpitch/");
 
   return (
     <ErrorBoundary>

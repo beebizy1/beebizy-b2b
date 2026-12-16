@@ -151,7 +151,7 @@ function codeFor(status: number): DataError["code"] {
   }
 }
 
-function createClient({ getToken, getOrgId, getWorkspaceId, baseUrl = "/api" }: HttpAdapterOptions) {
+export function createClient({ getToken, getOrgId, getWorkspaceId, baseUrl = "/api" }: HttpAdapterOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const token = await getToken();
     if (!token) throw new DataError("unauthenticated", "Your session has expired. Sign in again.");
@@ -221,6 +221,14 @@ export function createHttpAdapter(options: HttpAdapterOptions): DataAdapter {
   const client = createClient(options);
   const publicRequest = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     let response: Response;
+    const headers = new Headers(init.headers);
+    headers.set("content-type","application/json");
+    if(path.startsWith("/public/competitions/") && headers.get("x-beebizy-pitch-access")==="account"){
+      const token=await options.getToken();
+      if(!token)throw new DataError("unauthenticated","Sign in again to open your pitch workspace.");
+      headers.set("authorization",`Bearer ${token}`);
+      init={...init,headers:Object.fromEntries(headers.entries())};
+    }
     try {
       response = await fetch(`${options.baseUrl ?? "/api"}${path}`, {
         ...init,

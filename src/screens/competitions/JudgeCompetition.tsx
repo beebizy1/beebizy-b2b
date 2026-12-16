@@ -30,9 +30,15 @@ import {
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
 
-export function JudgeCompetition({ id }: { id: string }) {
+export function JudgeCompetition({
+  id,
+  account = false,
+}: {
+  id: string;
+  account?: boolean;
+}) {
   const adapter = useData(),
-    access = accessToken();
+    access = account ? "account" : accessToken();
   const [selected, setSelected] = useState("");
   const query = useQuery({
     queryKey: ["competition-judge", adapter.cacheScope, id, access, selected],
