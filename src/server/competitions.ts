@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   type ParticipantAccess,
   hash,
@@ -68,6 +69,14 @@ import {
   type AutomationAuthority,
 } from "./competitionAutomationStore.ts";
 import { wakeCompetitionAutomation } from "./competitionAutomationJobs.ts";
+import {
+  canAttachDeck,
+  deckFile,
+  deckPath,
+  uploadRequest,
+  type DeckFile,
+  type DeckSlot,
+} from "../data/powerPoint.ts";
 
 const revision = z.number().int().min(1).max(2_000_000_000);
 export async function listCompetitions(ctx: RequestContext) {
@@ -328,6 +337,56 @@ export async function founderCompetitionPortal(
         : "",
   };
 }
+export async function requestDeckUpload(
+  entryId: string,
+  access: ParticipantAccess,
+  raw: unknown,
+) {
+  const { slot, bytes } = uploadRequest.parse(raw);
+  const { row, p } = await founderGrant(entryId, access);
+  if (
+    !canAttachDeck(
+      slot,
+      row,
+      p.config.published && isWindowOpen(p.config.opensAt, p.config.closesAt),
+    )
+  )
+    error("This application is not open for uploads.", 403);
+  const fileId = id();
+  const pathname = deckPath(row.id, slot, fileId);
+  const { generateClientTokenFromReadWriteToken } =
+    await import("@vercel/blob/client");
+  const token = await generateClientTokenFromReadWriteToken({
+    pathname,
+    allowedContentTypes: ["application/octet-stream"],
+    maximumSizeInBytes: bytes + 16,
+    validUntil: Date.now() + 600_000,
+    addRandomSuffix: false,
+    allowOverwrite: false,
+  });
+  return { id: fileId, pathname, token };
+}
+
+async function checkDeck(entryId: string, slot: DeckSlot, file: DeckFile) {
+  const path = deckPath(entryId, slot, file.id);
+  if (!file.url.endsWith("/" + path))
+    error("This upload belongs to a different application.", 400);
+  // Resolve only the server-built path in this store. Never fetch a submitted URL.
+  const { head } = await import("@vercel/blob");
+  const uploaded = await head(path).catch(() =>
+    error("Could not verify the PowerPoint upload. Try saving again.", 503),
+  );
+  if (
+    uploaded.url !== file.url ||
+    uploaded.size !== file.bytes + 16 ||
+    uploaded.contentType !== "application/octet-stream"
+  )
+    error(
+      "The uploaded presentation did not match. Choose the file again.",
+      400,
+    );
+}
+
 export async function saveCompetitionEntry(
   entryId: string,
   access: ParticipantAccess,
@@ -357,6 +416,16 @@ export async function saveCompetitionEntry(
     );
   if (input.document.email.trim().toLowerCase() !== row.email)
     error("The application email cannot be changed after creation.");
+  if (
+    input.document.slidesFile ||
+    (input.document.deckFile && input.document.deckUrl)
+  )
+    error("Choose one pitch deck for your application.");
+  if (
+    input.document.deckFile &&
+    !isDeepStrictEqual(input.document.deckFile, row.document.deckFile)
+  )
+    await checkDeck(row.id, "pitch", input.document.deckFile);
   const [saved] = await db
     .update(entries)
     .set({
@@ -404,6 +473,8 @@ export async function submitCompetitionEntry(
   const missing = entryMissing(p.config, row.document);
   if (!row.submittedAt && missing.length)
     error(`Complete: ${missing.join(", ")}.`);
+  if (!row.submittedAt && row.document.deckFile)
+    await checkDeck(row.id, "pitch", row.document.deckFile);
   const saved = row.submittedAt
     ? row
     : (
@@ -446,17 +517,35 @@ export async function saveCompetitionSlides(
   access: ParticipantAccess,
   raw: unknown,
 ) {
-  const { slidesUrl, revision: expectedRevision } = z
-    .object({ slidesUrl: entryDocumentSchema.shape.slidesUrl, revision })
+  const {
+    slidesUrl,
+    slidesFile,
+    revision: expectedRevision,
+  } = z
+    .object({
+      slidesUrl: entryDocumentSchema.shape.slidesUrl,
+      slidesFile: deckFile.optional(),
+      revision,
+    })
     .strict()
     .parse(raw);
   const { row } = await founderGrant(entryId, access);
   if (!row.feedbackReleased || !["finalist", "winner"].includes(row.decision))
     error("Slide updates are available to approved finalists only.", 403);
+  if (slidesFile && slidesUrl) error("Choose one set of finalist slides.");
+  if (slidesFile) await checkDeck(row.id, "final", slidesFile);
   const [saved] = await db
     .update(entries)
     .set({
-      document: sql`jsonb_set(${entries.document},'{slidesUrl}',${JSON.stringify(slidesUrl)}::jsonb)`,
+      document: { ...row.document, slidesUrl, slidesFile },
+      history: competitionHistory([
+        {
+          revision: row.revision,
+          document: row.document,
+          savedAt: row.updatedAt.toISOString(),
+        },
+        ...row.history,
+      ]),
       updatedAt: new Date(),
       revision: sql`${entries.revision}+1`,
     })

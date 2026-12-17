@@ -32,6 +32,8 @@ import {
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
 import { PitchVideo } from "./PitchVideo";
+import { DeckInput, PitchDeck } from "./PitchDeck";
+import { deckFile, type DeckFile } from "@/data/powerPoint";
 
 export function FounderCompetition({
   id,
@@ -119,10 +121,10 @@ function FounderEditor({
         .every((q) => !!d.answers[q.id]?.trim()),
     },
     {
-      label: "Video and deck links",
+      label: "Video and pitch deck",
       complete: requiresMaterials
-        ? !!d.videoUrl && !!d.deckUrl
-        : !!d.videoUrl || !!d.deckUrl,
+        ? !!d.videoUrl && !!(d.deckUrl || d.deckFile)
+        : !!(d.videoUrl || d.deckUrl || d.deckFile),
       optional: !requiresMaterials,
     },
   ];
@@ -287,6 +289,13 @@ function FounderEditor({
                   </div>
                 </section>
               )}
+              {e.document.deckFile && (
+                <PitchDeck
+                  file={e.document.deckFile}
+                  label="Submitted pitch deck"
+                  show
+                />
+              )}
               <details className="comp-submitted-content">
                 <summary>View your submitted application</summary>
                 <div className="comp-review-summary mt-6">
@@ -423,15 +432,20 @@ function FounderEditor({
                             preview
                           />
                         )}
-                        <Field
-                          label={
-                            requiresMaterials
-                              ? "Pitch deck link *"
-                              : "Pitch deck link (optional)"
-                          }
-                          value={d.deckUrl}
-                          onChange={(deckUrl) =>
-                            edit.setDocument({ ...d, deckUrl })
+                        <DeckInput
+                          entryId={e.id}
+                          access={access}
+                          slot="pitch"
+                          file={d.deckFile}
+                          link={d.deckUrl}
+                          required={requiresMaterials}
+                          onBusy={setBusy}
+                          onChange={(deckUrl, deckFile) =>
+                            edit.setDocument({
+                              ...edit.current().document,
+                              deckUrl,
+                              deckFile,
+                            })
                           }
                         />
                       </div>
@@ -451,8 +465,8 @@ function FounderEditor({
                     </div>
                     {!ready ? (
                       <p role="status" className="text-sm text-warning-text">
-                        Complete your details and required pitch answers before
-                        submitting.
+                        Complete your details, required answers and pitch
+                        materials before submitting.
                       </p>
                     ) : (
                       <p className="flex items-center gap-2 text-sm">
@@ -586,8 +600,18 @@ function ApplicationSummary({
         <dd className="flex flex-wrap gap-4">
           <ExternalLink href={d.videoUrl}>Pitch video</ExternalLink>
           <ExternalLink href={d.deckUrl}>Pitch deck</ExternalLink>
-          {!d.videoUrl && !d.deckUrl ? "No links added (optional)" : null}
+          {d.deckFile && portal.entry.submittedAt && (
+            <span className="break-all">{d.deckFile.name}</span>
+          )}
+          {!d.videoUrl && !d.deckUrl && !d.deckFile
+            ? "No materials added (optional)"
+            : null}
         </dd>
+        {d.deckFile && !portal.entry.submittedAt && (
+          <dd className="mt-3">
+            <PitchDeck file={d.deckFile} show />
+          </dd>
+        )}
       </div>
     </dl>
   );
@@ -600,36 +624,57 @@ function FinalistSlides({
   access: string;
 }) {
   const adapter = useData();
-  const edit = useCompetitionDraft<string>(
+  const record = {
+    document: { link: e.document.slidesUrl, file: e.document.slidesFile },
+    revision: e.revision,
+  };
+  const edit = useCompetitionDraft<{ link: string; file?: DeckFile }>(
     `beebizy:finalist-slides:${adapter.cacheScope}:${e.id}`,
-    { document: e.document.slidesUrl, revision: e.revision },
-    async (revision, link) => {
+    record,
+    async (revision, { link, file }) => {
       const saved = await adapter.competitions.saveSlides(
         e.id,
         access,
         link,
         revision,
+        file,
       );
-      return { document: saved.document.slidesUrl, revision: saved.revision };
+      return {
+        document: {
+          link: saved.document.slidesUrl,
+          file: saved.document.slidesFile,
+        },
+        revision: saved.revision,
+      };
     },
     (value) => {
-      if (typeof value !== "string")
-        throw new Error("The recovered slide link is not valid.");
-      return value;
+      if (typeof value === "string") return { link: value };
+      if (
+        !value ||
+        typeof value !== "object" ||
+        !("link" in value) ||
+        typeof value.link !== "string"
+      )
+        throw new Error("The recovered slides are not valid.");
+      return {
+        link: value.link,
+        file: "file" in value ? deckFile.parse(value.file) : undefined,
+      };
     },
     adapter.kind === "memory",
+    true,
   );
   return (
     <div className="space-y-3">
-      <Field
-        label="Your finished finalist slide link"
-        value={edit.document}
-        onChange={edit.setDocument}
+      <DeckInput
+        entryId={e.id}
+        access={access}
+        slot="final"
+        file={edit.document.file}
+        link={edit.document.link}
+        onChange={(link, file) => edit.setDocument({ link, file })}
       />
-      <DraftBar
-        {...edit}
-        record={{ document: e.document.slidesUrl, revision: e.revision }}
-      />
+      <DraftBar {...edit} record={record} />
     </div>
   );
 }

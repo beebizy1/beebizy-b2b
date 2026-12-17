@@ -1,4 +1,5 @@
 import { DataError } from "../adapter";
+import { uploadRequest, canAttachDeck } from "../powerPoint";
 import {
   automationDocumentSchema,
   automationRecoverySchema,
@@ -535,11 +536,20 @@ export const memoryCompetitions: CompetitionRepository = {
           : "",
     };
   },
+  async requestDeckUpload(id, grant, slot, bytes) {
+    const { s, e } = findEntry(id, grant);
+    uploadRequest.parse({ slot, bytes });
+    if (!canAttachDeck(slot, e, publicInfo(s.program).accepting))
+      fail("This application is not open for uploads.", "permission-denied");
+    return { local: true, id: crypto.randomUUID() };
+  },
   async saveEntry(id, grant, revision, raw) {
     const { s, e } = findEntry(id, grant);
     if (e.submittedAt || !publicInfo(s.program).accepting)
       fail("The application is closed or already submitted.", "conflict");
     const document = entryDocumentSchema.parse(raw);
+    if (document.slidesFile || (document.deckFile && document.deckUrl))
+      fail("Choose one pitch deck for your application.");
     if (
       Object.keys(document.answers).some(
         (key) => !s.program.config.questions.some((q) => q.id === key),
@@ -569,7 +579,7 @@ export const memoryCompetitions: CompetitionRepository = {
     persist();
     return founderSafe(e);
   },
-  async saveSlides(id, grant, slidesUrl, revision) {
+  async saveSlides(id, grant, slidesUrl, revision, slidesFile) {
     const { e } = findEntry(id, grant);
     if (e.revision !== revision)
       fail(
@@ -581,8 +591,12 @@ export const memoryCompetitions: CompetitionRepository = {
         "Slide updates are available to finalists only.",
         "permission-denied",
       );
-    e.document = entryDocumentSchema.parse({ ...e.document, slidesUrl });
-    e.revision++;
+    if (slidesUrl && slidesFile) fail("Choose one set of finalist slides.");
+    saveDoc<CompetitionEntryDocument>(
+      e,
+      revision,
+      entryDocumentSchema.parse({ ...e.document, slidesUrl, slidesFile }),
+    );
     persist();
     return founderSafe(e);
   },

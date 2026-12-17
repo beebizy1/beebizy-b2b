@@ -88,6 +88,13 @@ export function competitionHttp(
       pub<CompetitionAccess>(`/program/${token}`, "", "POST", { name, email }),
     founder: (id, access) =>
       pub<FounderCompetitionPortal>(`/founder/${id}`, access),
+    requestDeckUpload: (id, access, slot, bytes) =>
+      pub<import("../powerPoint").DeckUpload>(
+        `/founder/${id}/deck-upload`,
+        access,
+        "POST",
+        { slot, bytes },
+      ),
     saveEntry: (id, access, revision, document) =>
       pub<CompetitionEntry>(`/founder/${id}`, access, "PUT", {
         revision,
@@ -97,9 +104,10 @@ export function competitionHttp(
       pub<CompetitionEntry>(`/founder/${id}/submit`, access, "POST", {
         revision,
       }),
-    saveSlides: (id, access, slidesUrl, revision) =>
+    saveSlides: (id, access, slidesUrl, revision, slidesFile) =>
       pub<CompetitionEntry>(`/founder/${id}/slides`, access, "PUT", {
         slidesUrl,
+        slidesFile,
         revision,
       }),
     judge: (id, access, reviewId) =>
