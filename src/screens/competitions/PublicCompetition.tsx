@@ -6,7 +6,10 @@ import { ArrowRight, CalendarDays, LockKeyhole, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice, LoadingRows } from "@/components/primitives";
 import { useData } from "@/data/provider";
-import { formatInZone } from "@/lib/datetime";
+import {
+  applicationTiming,
+  applicationRefresh,
+} from "@/data/applicationWindow";
 import { Field } from "./Fields";
 import { CompetitionFrame, Journey } from "./CompetitionLayout";
 export { FounderCompetition } from "./FounderCompetition";
@@ -18,6 +21,11 @@ export default function PublicCompetition({ token }: { token: string }) {
   const query = useQuery({
     queryKey: ["public-competition", adapter.cacheScope, token],
     queryFn: () => repo.publicProgram(token),
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) =>
+      state.error && state.data
+        ? 30000
+        : applicationRefresh(state.data, state.dataUpdatedAt),
   });
   const [name, setName] = useState(
     () => localStorage.getItem(`beebizy:pitch-start:${token}:name`) ?? "",
@@ -34,13 +42,14 @@ export default function PublicCompetition({ token }: { token: string }) {
         <LoadingRows />
       </CompetitionFrame>
     );
-  if (query.isError || !query.data)
+  if (!query.data)
     return (
       <CompetitionFrame>
         <ErrorNotice error={query.error} onRetry={() => void query.refetch()} />
       </CompetitionFrame>
     );
   const p = query.data;
+  const timing = applicationTiming(p);
   return (
     <CompetitionFrame
       organization={p.config.organization}
@@ -56,11 +65,9 @@ export default function PublicCompetition({ token }: { token: string }) {
             {p.config.description ||
               "Turn your idea into a pitch. Share your venture with the competition team and get thoughtful feedback from independent judges."}
           </p>
-          <div className="comp-deadline">
+          <div className="comp-deadline" role="status">
             <CalendarDays size={17} />
-            {p.accepting
-              ? `Apply by ${formatInZone(p.config.closesAt, p.config.timeZone, "dayMonthYearTime")}`
-              : "Applications are currently closed"}
+            {timing.label}
           </div>
           <p className="comp-note mt-2">
             {p.config.timeZone.replaceAll("_", " ")}
@@ -106,6 +113,7 @@ export default function PublicCompetition({ token }: { token: string }) {
                     );
                     navigate(result.path);
                   } catch (err) {
+                    void query.refetch();
                     setError(
                       err instanceof Error
                         ? err.message
@@ -158,12 +166,30 @@ export default function PublicCompetition({ token }: { token: string }) {
           ) : (
             <>
               <CalendarDays size={28} className="mb-5" />
-              <h2>Check back for the next round</h2>
-              <p>
-                {p.config.opensAt
-                  ? `The submission window begins ${formatInZone(p.config.opensAt, p.config.timeZone, "dayMonthYearTime")}.`
-                  : "The organizer will share the submission dates when they are ready."}
-              </p>
+              <h2>
+                {timing.phase === "upcoming"
+                  ? "Get ready to apply"
+                  : timing.phase === "ended"
+                    ? "This round has ended"
+                    : "Check the application dates"}
+              </h2>
+              <p>{timing.hint}</p>
+              {adapter.kind === "postgres" && timing.phase === "upcoming" && (
+                <Button asChild className="my-3 w-full">
+                  <a href={profilePath("startup", token)}>
+                    Set up your startup profile
+                  </a>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 w-full"
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                {query.isFetching ? "Checking…" : "Check availability"}
+              </Button>
               <p className="comp-note">
                 Already started? Use your saved private application link to view
                 your work.

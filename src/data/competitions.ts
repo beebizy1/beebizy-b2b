@@ -439,6 +439,8 @@ export interface PublicCompetition {
     | "timeZone"
   >;
   accepting: boolean;
+  /** Server timestamp used to schedule the next application status check. */
+  checkedAt?: number;
 }
 export interface FounderCompetitionPortal {
   surveyDraft: CompetitionSurveyDraft;

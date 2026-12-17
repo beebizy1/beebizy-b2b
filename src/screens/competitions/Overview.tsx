@@ -11,14 +11,17 @@ import {
   Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isWindowOpen, type CompetitionSnapshot } from "@/data/competitions";
+import type { CompetitionSnapshot } from "@/data/competitions";
+import { organizerTiming } from "@/data/applicationWindow";
 import { formatInZone } from "@/lib/datetime";
 import { Journey } from "./CompetitionLayout";
 export default function Overview({
   snapshot: s,
   goTo,
+  reviewSchedule,
 }: {
   snapshot: CompetitionSnapshot;
+  reviewSchedule: () => void;
   goTo: (
     section: "Setup" | "Applications" | "Judges" | "Automation" | "Messages",
   ) => void;
@@ -37,6 +40,8 @@ export default function Overview({
   const released = entries.filter((e) => e.feedbackReleased).length;
   const activeJudges = s.judges.filter((j) => j.active).length;
   const c = s.program.config;
+  const timing = organizerTiming(c);
+  const reviewDates = c.published && !entries.length && timing.phase !== "open";
   const next = !c.published
     ? {
         label: "Make the competition yours.",
@@ -44,13 +49,10 @@ export default function Overview({
         button: "Continue setup",
         section: "Setup" as const,
       }
-    : !entries.length && !isWindowOpen(c.opensAt, c.closesAt)
+    : reviewDates
       ? {
-          label:
-            c.opensAt && Date.parse(c.opensAt) > Date.now()
-              ? "Your launch is ready."
-              : "The application window is closed.",
-          text: "Your portal follows the submission dates in Setup. Check those dates before inviting founders to apply.",
+          label: timing.label,
+          text: "Publishing makes the link available. Your submission dates control when founders can apply.",
           button: "Review submission dates",
           section: "Setup" as const,
         }
@@ -102,7 +104,9 @@ export default function Overview({
           <p className="comp-eyebrow">Your next step</p>
           <h2>{next.label}</h2>
           <p>{next.text}</p>
-          <Button onClick={() => goTo(next.section)}>
+          <Button
+            onClick={reviewDates ? reviewSchedule : () => goTo(next.section)}
+          >
             {next.button}
             <ArrowRight size={16} className="ml-3" />
           </Button>
@@ -131,7 +135,7 @@ export default function Overview({
             <h2 className="font-bold">BuzzPitch signup links</h2>
             <p className="comp-note">
               {c.published
-                ? "Share the matching link to apply or request judge access."
+                ? timing.label + "."
                 : "These links create profiles. Publish the competition to get links specific to this event."}
             </p>
             {(["startup", "judge"] as const).map((role) => {
@@ -197,10 +201,7 @@ export default function Overview({
             <div className="comp-link-row">
               <div>
                 <p className="font-semibold">Your founder application link</p>
-                <p className="comp-note">
-                  A public starting point. Each founder then gets a private
-                  link.
-                </p>
+                <p className="comp-note">{timing.label}</p>
               </div>
               <Button
                 variant="outline"
@@ -275,6 +276,7 @@ export default function Overview({
             Key dates
           </h2>
           {[
+            { label: "Applications open", at: c.opensAt },
             { label: "Applications close", at: c.closesAt },
             { label: "Virtual reviews due", at: c.virtualEndsAt },
             { label: "Live round", at: c.liveStartsAt },

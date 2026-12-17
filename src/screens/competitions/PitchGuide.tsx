@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { competitionInvitePath, type ProfileRole } from "@/data/pitchProfiles";
 import type { PublicCompetition } from "@/data/competitions";
+import { applicationTiming } from "@/data/applicationWindow";
 
 function PitchArt({ judge }: { judge: boolean }) {
   return (
@@ -95,27 +96,14 @@ export function CompetitionInfo({
   program: PublicCompetition;
   judge: boolean;
 }) {
-  const { config, accepting } = program;
-  const upcoming = !accepting && Date.parse(config.opensAt) > Date.now();
-  const date = upcoming ? config.opensAt : config.closesAt;
+  const { config } = program;
   return (
     <div className="bp-program">
       <strong>{config.title}</strong>
       {!judge && (
         <p>
           <CalendarDays size={15} aria-hidden="true" />
-          {date && (upcoming || accepting)
-            ? (upcoming ? "Opens " : "Apply by ") +
-              new Date(date).toLocaleString("en-US", {
-                timeZone: config.timeZone,
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-                timeZoneName: "short",
-              })
-            : "Applications are closed"}
+          {applicationTiming(program).label}
         </p>
       )}
     </div>

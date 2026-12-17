@@ -23,6 +23,7 @@ import Overview from "./Overview";
 import { CompetitionIntro, OrganizationMark } from "./CompetitionLayout";
 import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
+import { organizerTiming } from "@/data/applicationWindow";
 const sections = [
   "Overview",
   "Plan",
@@ -126,6 +127,11 @@ export default function Competitions({ id }: { id?: string }) {
                 {p.config.published ? "Published" : "Draft"}
               </p>
               <h2 className="mt-2 text-xl font-bold">{p.config.title}</h2>
+              {p.config.published && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {organizerTiming(p.config).label}
+                </p>
+              )}
               <p className="mt-3 flex items-center gap-2 text-sm">
                 Open competition
                 <ArrowRight className="size-4" />
@@ -328,7 +334,11 @@ function CompetitionWorkspace({ id }: { id: string }) {
             refresh={() => void query.refetch()}
           />
         ) : section === "Overview" ? (
-          <Overview snapshot={snapshot} goTo={navigateSection} />
+          <Overview
+            snapshot={snapshot}
+            goTo={navigateSection}
+            reviewSchedule={() => openPlanTask("Schedule")}
+          />
         ) : section === "Setup" ? (
           <Setup
             key={id}
