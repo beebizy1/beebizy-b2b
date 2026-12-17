@@ -217,6 +217,7 @@ export async function saveCompetition(
       );
 }
 function publicInfo(row: typeof programs.$inferSelect) {
+  const checkedAt = Date.now();
   const {
     title,
     description,
@@ -242,7 +243,8 @@ function publicInfo(row: typeof programs.$inferSelect) {
       confirmationMessage,
       timeZone,
     },
-    accepting: row.config.published && isWindowOpen(opensAt, closesAt),
+    checkedAt,
+    accepting: row.config.published && isWindowOpen(opensAt, closesAt, checkedAt),
   };
 }
 export async function publicCompetition(publicToken: string) {

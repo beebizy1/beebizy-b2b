@@ -105,6 +105,7 @@ function findJudge(id: string, grant: string) {
 }
 const now = () => new Date().toISOString();
 function publicInfo(p: CompetitionProgram) {
+  const checkedAt = Date.now();
   const {
     title,
     description,
@@ -130,7 +131,8 @@ function publicInfo(p: CompetitionProgram) {
       confirmationMessage,
       timeZone,
     },
-    accepting: p.config.published && isWindowOpen(opensAt, closesAt),
+    checkedAt,
+    accepting: p.config.published && isWindowOpen(opensAt, closesAt, checkedAt),
   };
 }
 function founderSafe(e: CompetitionEntry): CompetitionEntry {

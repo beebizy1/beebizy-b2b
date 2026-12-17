@@ -1,4 +1,8 @@
 import { useState } from "react";
+import {
+  applicationRefresh,
+  applicationTiming,
+} from "@/data/applicationWindow";
 import { SignIn, SignUp, useAuth, useClerk } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -95,6 +99,13 @@ function AccountPage({ role, token, workId }: Props) {
     queryKey: ["pitch-profile-program", token],
     queryFn: () => adapter.competitions.publicProgram(token!),
     enabled: !!token,
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) =>
+      judge
+        ? false
+        : state.error && state.data
+          ? 30000
+          : applicationRefresh(state.data, state.dataUpdatedAt),
     retry: false,
   });
   const client = createClient({
@@ -110,7 +121,7 @@ function AccountPage({ role, token, workId }: Props) {
     refetchInterval: 30000,
   });
   if (token && program.isLoading) return <LoadingRows />;
-  if (token && program.isError)
+  if (token && program.isError && !program.data)
     return (
       <CompetitionFrame>
         <ErrorNotice
@@ -245,7 +256,7 @@ function AccountPage({ role, token, workId }: Props) {
               client={client}
               competition={program.data}
               refresh={async () => {
-                await home.refetch();
+                await Promise.all([home.refetch(), token && program.refetch()]);
               }}
             />
           ) : (
@@ -312,6 +323,8 @@ function AccountDetails({
         "Who do you help and what problem do you solve?",
       ];
   const current = home.activity.find((a) => a.programId === competition?.id);
+  const timing =
+    competition && !judge ? applicationTiming(competition) : undefined;
   const requests = home.requests ?? [];
   const requested = requests.some((r) => r.programId === competition?.id);
   async function action(fn: () => Promise<void>) {
@@ -533,33 +546,51 @@ function AccountDetails({
                 {judge ? "Join the judging panel" : "Your application"}
               </h2>
               <p className="font-semibold">{competition.config.title}</p>
-              <p className="text-sm leading-6">
-                {judge
-                  ? "Share this profile and your verified email with this competition’s organizers for review."
-                  : competition.accepting
-                    ? "We’ll use your name, verified email and startup name to start a draft. You can review everything before submitting."
-                    : "Applications are currently closed."}
+              <p role="status" className="text-sm leading-6">
+                {judge ? (
+                  "Share this profile and your verified email with this competition’s organizers for review."
+                ) : competition.accepting ? (
+                  "We’ll use your name, verified email and startup name to start a draft. You can review everything before submitting."
+                ) : (
+                  <>
+                    {timing?.label}. {timing?.hint}
+                  </>
+                )}
               </p>
-              <Button
-                className="w-full min-h-12"
-                disabled={busy || (!judge && !competition.accepting)}
-                onClick={() =>
-                  void action(async () => {
-                    const result = await client.post<{ id: string | null }>(
-                      path + "/join",
-                      { token: competition.publicToken },
-                    );
-                    if (result.id) location.assign(path + "/work/" + result.id);
-                    else await refresh();
-                  })
-                }
-              >
-                {busy
-                  ? "Please wait…"
-                  : judge
-                    ? "Request judge access"
-                    : "Start application"}
-              </Button>
+              {!judge && !competition.accepting ? (
+                <Button
+                  type="button"
+                  className="w-full min-h-12"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void action(refresh)}
+                >
+                  <RefreshCw className={busy ? "animate-spin" : ""} /> Check
+                  availability
+                </Button>
+              ) : (
+                <Button
+                  className="w-full min-h-12"
+                  disabled={busy}
+                  onClick={() =>
+                    void action(async () => {
+                      const result = await client.post<{ id: string | null }>(
+                        path + "/join",
+                        { token: competition.publicToken },
+                      );
+                      if (result.id)
+                        location.assign(path + "/work/" + result.id);
+                      else await refresh();
+                    })
+                  }
+                >
+                  {busy
+                    ? "Please wait…"
+                    : judge
+                      ? "Request judge access"
+                      : "Start application"}
+                </Button>
+              )}
             </div>
           )}
           {(home.activity.length > 0 || requests.length > 0) && (
