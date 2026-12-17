@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useData } from "@/data/provider";
 import { CompetitionConfirmation } from "./CompetitionLayout";
 import { FileText } from "lucide-react";
+import { PitchDeck } from "./PitchDeck";
 export default function Applications({
   snapshot: s,
   busy,
@@ -206,6 +207,20 @@ export default function Applications({
                   Finalist slides
                 </ExternalLink>
               </div>
+              {e.document.deckFile && (
+                <PitchDeck
+                  key={e.document.deckFile.id}
+                  file={e.document.deckFile}
+                  show
+                />
+              )}
+              {e.document.slidesFile && (
+                <PitchDeck
+                  key={e.document.slidesFile.id}
+                  file={e.document.slidesFile}
+                  label="Finalist slides"
+                />
+              )}
               {e.survey ? (
                 <div className="rounded-xl bg-muted/30 p-4">
                   <h3 className="text-sm font-bold">

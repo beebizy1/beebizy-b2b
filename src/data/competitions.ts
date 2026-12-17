@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  deckFile,
+  type DeckFile,
+  type DeckSlot,
+  type DeckUpload,
+} from "./powerPoint.ts";
 
 const text = (max = 4000) => z.string().max(max);
 const stamp = z
@@ -249,6 +255,8 @@ export const entryDocumentSchema = z
     videoUrl: httpsLink,
     deckUrl: httpsLink,
     slidesUrl: httpsLink,
+    deckFile: deckFile.optional(),
+    slidesFile: deckFile.optional(),
   })
   .strict();
 export const entryDocumentRecoverySchema = entryDocumentSchema.extend({
@@ -549,6 +557,12 @@ export interface CompetitionRepository {
   publicProgram(token: string): Promise<PublicCompetition>;
   start(token: string, name: string, email: string): Promise<CompetitionAccess>;
   founder(id: string, access: string): Promise<FounderCompetitionPortal>;
+  requestDeckUpload(
+    id: string,
+    access: string,
+    slot: DeckSlot,
+    bytes: number,
+  ): Promise<DeckUpload>;
   saveEntry(
     id: string,
     access: string,
@@ -565,6 +579,7 @@ export interface CompetitionRepository {
     access: string,
     slidesUrl: string,
     revision: number,
+    slidesFile?: DeckFile,
   ): Promise<CompetitionEntry>;
   judge(
     id: string,
@@ -671,7 +686,7 @@ export function newCompetition(title: string): CompetitionConfig {
     virtualRubric: rubric,
     liveRubric: rubric.map((v) => ({ ...v })),
     founderInstructions:
-      "Tell us about your venture, answer each question, and add links to your pitch video and deck. Review everything before submitting.",
+      "Tell us about your venture, answer each question, and add your pitch video link. Upload a PowerPoint or share a link to your slides. Review everything before submitting.",
     judgeInstructions:
       "Review your assigned pitches independently. Use the scoring scale on each criterion and share constructive feedback. Declare a conflict before reviewing a team you cannot assess independently.",
     liveAgenda: "",
@@ -805,7 +820,7 @@ export function entryMissing(
           !scuTracks.some((track) => track === doc.answers[scuTrackQuestion]) &&
             "Select an applicant track",
           !doc.videoUrl && "Pitch video link",
-          !doc.deckUrl && "Pitch deck link",
+          !doc.deckUrl && !doc.deckFile && "Pitch deck or link",
         ]
       : []),
     ...config.questions

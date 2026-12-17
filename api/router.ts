@@ -341,6 +341,8 @@ async function handlePublic(segments: string[], method: string, request: Request
       if (method === "POST") return json(await competitions.startCompetitionEntry(id, await readBody(request)), 201);
     }
     if (role === "founder" && id) {
+      if (action === "deck-upload" && !child && method === "POST")
+        return json(await competitions.requestDeckUpload(id, access, await readBody(request)));
       if (!action && method === "GET") return json(await competitions.founderCompetitionPortal(id, access));
       if (!action && method === "PUT") return json(await competitions.saveCompetitionEntry(id, access, await readBody(request)));
       if (action === "submit" && method === "POST") return json(await competitions.submitCompetitionEntry(id, access, await readBody(request), new URL(request.url).origin));

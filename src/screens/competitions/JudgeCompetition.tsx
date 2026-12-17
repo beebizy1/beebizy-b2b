@@ -30,6 +30,7 @@ import {
 } from "./CompetitionLayout";
 import { accessToken } from "./helpers";
 import { PitchVideo } from "./PitchVideo";
+import { PitchDeck } from "./PitchDeck";
 
 export function JudgeCompetition({
   id,
@@ -278,6 +279,21 @@ function JudgeReviewEditor({
           key={e.document.videoUrl}
           url={e.document.videoUrl}
           venture={e.document.venture}
+        />
+      )}
+      {e.document.slidesFile && (
+        <PitchDeck
+          file={e.document.slidesFile}
+          key={e.document.slidesFile.id}
+          label="Finalist slides"
+          show={r.round === "live"}
+        />
+      )}
+      {e.document.deckFile && (
+        <PitchDeck
+          file={e.document.deckFile}
+          key={e.document.deckFile.id}
+          show={r.round !== "live" || !e.document.slidesFile}
         />
       )}
       <nav className="comp-section-nav !mb-0" aria-label="Pitch review">
