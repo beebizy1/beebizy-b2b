@@ -8,6 +8,7 @@ import { selectWorkspace } from "@/data/workspaceSelection";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ErrorNotice } from "@/components/primitives";
+import { StudioEntryAnalytics } from "@/app/StudioAnalytics";
 
 export default function OrganizationEntry({ workspaceId }: { workspaceId?: string }) {
   const adapter = useData(); const { user, signOut } = useSession(); const [openingError,setOpeningError]=useState("");
@@ -24,5 +25,6 @@ export default function OrganizationEntry({ workspaceId }: { workspaceId?: strin
     <p className="mt-2 text-sm text-muted-foreground">You are signed in as {user?.email}. Each organization has its own events, guests and vendors.</p>
     {openingError?<p role="alert" className="mt-4 text-sm text-danger-text">{openingError}</p>:null}
     {query.error ? <div className="mt-5"><ErrorNotice error={query.error} onRetry={() => void query.refetch()} /></div> : query.isLoading ? <p className="mt-5">Checking your access…</p> : workspaceId && !chosen ? <div role="alert" className="mt-5 space-y-4"><p>This account has not been invited to this organization. Opening its link does not grant access.</p><Button variant="outline" onClick={() => void signOut()}>Sign in with a different account</Button><Button asChild variant="outline"><Link href="/organizations">See my organizations</Link></Button></div> : !workspaceId ? <div className="mt-6 space-y-3">{query.data?.map(row => <Button key={row.id} asChild variant="outline" className="h-auto w-full justify-start gap-3 p-4 text-left"><Link href={row.signInPath}><Building2 className="size-5 shrink-0" /><span className="min-w-0 whitespace-normal"><strong className="block">{row.name}</strong><span className="text-xs text-muted-foreground">{row.profile.kind === "planner" ? "Event planning workspace" : "Organization workspace"}</span></span></Link></Button>)}{!query.data?.length ? <p>Your invitation may still be pending. Ask your organization administrator to invite this email address.</p> : null}</div> : <p className="mt-5">Opening {chosen?.name}…</p>}
-  </div><Link href="/app" className="block text-sm underline">Back to Studio</Link></div></main>;
+  </div><Link href="/app" className="block text-sm underline">Back to Studio</Link>
+  {!workspaceId && <StudioEntryAnalytics />}</div></main>;
 }

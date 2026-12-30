@@ -15,6 +15,7 @@ import { isClerkConfigured } from "@/lib/clerk";
 import { clerkAppearance } from "@/app/clerkAppearance";
 import "./login.css";
 import { authReturnTo } from "@/lib/authRedirect";
+import { StudioEntryAnalytics } from "@/app/StudioAnalytics";
 
 export default function LoginPage() {
   const returnTo = authReturnTo(window.location.search);
@@ -52,6 +53,7 @@ export default function LoginPage() {
           Beebizy Studio is a private workspace. Accounts are approved by the Beebizy team, so sign in with
           the address your invitation was sent to.{" "}
           <a
+            data-studio-action="request_access"
             href="mailto:hello@beebizy.com?subject=Request%20Beebizy%20Studio%20access"
             className="font-semibold text-foreground underline underline-offset-4"
           >
@@ -60,6 +62,7 @@ export default function LoginPage() {
           .
           You will not be charged today.
         </p>
+        <StudioEntryAnalytics />
       </div>
     </div>
   );
