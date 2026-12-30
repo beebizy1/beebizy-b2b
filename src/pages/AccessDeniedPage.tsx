@@ -3,6 +3,7 @@ import { LockKeyhole } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/app/session";
+import { StudioEntryAnalytics } from "@/app/StudioAnalytics";
 
 export default function AccessDeniedPage() {
   const { signOut } = useSession();
@@ -34,6 +35,7 @@ export default function AccessDeniedPage() {
             </Button>
           </div>
         </section>
+        <StudioEntryAnalytics />
       </div>
     </main>
   );
